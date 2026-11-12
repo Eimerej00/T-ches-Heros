@@ -11,8 +11,9 @@ import {
   TrendingUp,
   Users,
   AlertCircle,
+  ShoppingBag,
 } from 'lucide-react';
-import type { FamilyMember, FamilyState, ChoreSubmission } from '../types.ts';
+import type { FamilyMember, FamilyState, ChoreSubmission, RewardClaim } from '../types.ts';
 import { formatRelativeCompletedDate } from '../utils/dateUtils.ts';
 
 interface MemberPointsHistoryProps {
@@ -28,7 +29,7 @@ export const MemberPointsHistory: React.FC<MemberPointsHistoryProps> = ({ state,
   const getMemberPoints = (s: ChoreSubmission): number => {
     const isCoop = !!s.isCoop || (Array.isArray(s.participantIds) && s.participantIds.length > 1);
     if (isCoop) {
-      if (s.pointsPerParticipant) return s.pointsPerParticipant;
+      if (s.pointsPerParticipant !== undefined) return s.pointsPerParticipant;
       const count = s.participantIds && s.participantIds.length > 0 ? s.participantIds.length : 1;
       return Math.ceil(s.points / count);
     }
@@ -43,15 +44,30 @@ export const MemberPointsHistory: React.FC<MemberPointsHistoryProps> = ({ state,
         return s.participantIds.includes(activeMember.id);
       }
       return s.submittedBy === activeMember.id;
-    })
-    .sort((a, b) => {
-      const timeA = new Date(a.validatedAt || a.submittedAt || a.completedDate).getTime();
-      const timeB = new Date(b.validatedAt || b.submittedAt || b.completedDate).getTime();
-      return timeB - timeA;
     });
 
+  const memberClaims = (state.rewardClaims || []).filter((c) => c.claimedBy === activeMember.id);
+
+  type HistoryEntry =
+    | { kind: 'submission'; timestamp: number; sub: ChoreSubmission }
+    | { kind: 'claim'; timestamp: number; claim: RewardClaim };
+
+  const historyEntries: HistoryEntry[] = [
+    ...validatedSubmissions.map((sub) => ({
+      kind: 'submission' as const,
+      timestamp: new Date(sub.validatedAt || sub.submittedAt || sub.completedDate).getTime() || 0,
+      sub,
+    })),
+    ...memberClaims.map((claim) => ({
+      kind: 'claim' as const,
+      timestamp: new Date(claim.claimedAt || 0).getTime() || 0,
+      claim,
+    })),
+  ].sort((a, b) => b.timestamp - a.timestamp);
+
   const totalPointsGained = validatedSubmissions.reduce((sum, s) => sum + getMemberPoints(s), 0);
-  const displayedSubmissions = showAll ? validatedSubmissions : validatedSubmissions.slice(0, 5);
+  const totalPointsSpent = memberClaims.reduce((sum, c) => sum + (c.cost || 0), 0);
+  const displayedEntries = showAll ? historyEntries : historyEntries.slice(0, 5);
 
   const formatValidationDate = (isoString?: string) => {
     if (!isoString) return '';
@@ -82,20 +98,20 @@ export const MemberPointsHistory: React.FC<MemberPointsHistoryProps> = ({ state,
           <div>
             <div className="flex items-center gap-2">
               <h2 className="text-base sm:text-lg font-black text-slate-900 tracking-tight">
-                Points Gagnés Récemment
+                Historique des Points
               </h2>
               <span className="text-xs font-bold text-indigo-700 bg-indigo-50 px-2 py-0.5 rounded-lg border border-indigo-200">
                 {activeMember.name}
               </span>
             </div>
             <p className="text-xs text-slate-500 mt-0.5">
-              Historique des missions validées et des points crédités
+              Missions validées, bonus/malus et achats en boutique
             </p>
           </div>
         </div>
 
         {/* Stats Summary Pill */}
-        <div className="flex items-center gap-2 self-start sm:self-auto">
+        <div className="flex flex-wrap items-center gap-2 self-start sm:self-auto">
           <div className="px-3 py-1.5 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-900 text-xs font-bold flex items-center gap-1.5 shadow-2xs">
             <Sparkles className="w-3.5 h-3.5 text-emerald-600" />
             <span>
@@ -104,13 +120,23 @@ export const MemberPointsHistory: React.FC<MemberPointsHistoryProps> = ({ state,
           </div>
 
           <div className="px-3 py-1.5 rounded-xl bg-amber-50 border border-amber-200 text-amber-900 text-xs font-black shadow-2xs">
-            +{totalPointsGained} pts au total
+            +{totalPointsGained} pts gagnés
+          </div>
+
+          {totalPointsSpent > 0 && (
+            <div className="px-3 py-1.5 rounded-xl bg-rose-50 border border-rose-200 text-rose-900 text-xs font-black shadow-2xs">
+              -{totalPointsSpent} pts en boutique
+            </div>
+          )}
+
+          <div className="px-3 py-1.5 rounded-xl bg-indigo-50 border border-indigo-200 text-indigo-900 text-xs font-black shadow-2xs">
+            Solde : {activeMember.points} pts
           </div>
         </div>
       </div>
 
       {/* History Items List */}
-      {validatedSubmissions.length === 0 ? (
+      {historyEntries.length === 0 ? (
         /* Empty State */
         <div className="py-10 text-center rounded-2xl bg-slate-50/70 border border-dashed border-slate-200 p-6 space-y-2">
           <div className="w-12 h-12 mx-auto rounded-2xl bg-amber-50 border border-amber-100 flex items-center justify-center text-2xl mb-2">
@@ -126,7 +152,45 @@ export const MemberPointsHistory: React.FC<MemberPointsHistoryProps> = ({ state,
         </div>
       ) : (
         <div className="space-y-2.5">
-          {displayedSubmissions.map((sub) => {
+          {displayedEntries.map((entry) => {
+            if (entry.kind === 'claim') {
+              const { claim } = entry;
+              return (
+                <div
+                  key={claim.id}
+                  className="p-3.5 sm:p-4 rounded-2xl bg-amber-50/50 hover:bg-amber-50/80 border border-amber-200/80 transition-all flex flex-col sm:flex-row sm:items-center justify-between gap-3 group"
+                >
+                  <div className="flex items-start sm:items-center gap-3">
+                    <div className="w-10 h-10 rounded-xl bg-white border border-amber-200 flex items-center justify-center text-xl shadow-2xs flex-shrink-0 group-hover:scale-105 transition-transform">
+                      {claim.rewardIcon}
+                    </div>
+                    <div>
+                      <div className="flex items-center gap-2 flex-wrap">
+                        <span className="font-extrabold text-slate-900 text-sm">{claim.rewardTitle}</span>
+                        <span className="inline-flex items-center gap-1 text-[10px] uppercase font-bold px-1.5 py-0.5 rounded-md bg-amber-100 border border-amber-200 text-amber-800">
+                          <ShoppingBag className="w-2.5 h-2.5" />
+                          Boutique
+                        </span>
+                      </div>
+                      <div className="flex items-center gap-2 text-xs text-slate-500 mt-1 flex-wrap">
+                        <span className="flex items-center gap-1 font-medium text-slate-700">
+                          <Calendar className="w-3 h-3 text-amber-500" />
+                          <span>Acheté le {formatValidationDate(claim.claimedAt)}</span>
+                        </span>
+                      </div>
+                    </div>
+                  </div>
+                  <div className="flex items-center justify-end sm:justify-center">
+                    <span className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl bg-amber-500 text-white font-black text-xs sm:text-sm shadow-xs">
+                      <ShoppingBag className="w-3.5 h-3.5 text-white/80" />
+                      -{claim.cost} pts
+                    </span>
+                  </div>
+                </div>
+              );
+            }
+
+            const sub = entry.sub;
             const memberPoints = getMemberPoints(sub);
             const isCoop = !!sub.isCoop || (Array.isArray(sub.participantIds) && sub.participantIds.length > 1);
             return (
@@ -214,7 +278,7 @@ export const MemberPointsHistory: React.FC<MemberPointsHistoryProps> = ({ state,
           })}
 
           {/* Toggle show all if more than 5 */}
-          {validatedSubmissions.length > 5 && (
+          {historyEntries.length > 5 && (
             <div className="pt-2 text-center">
               <button
                 onClick={() => setShowAll(!showAll)}
@@ -228,7 +292,7 @@ export const MemberPointsHistory: React.FC<MemberPointsHistoryProps> = ({ state,
                 ) : (
                   <>
                     <ChevronDown className="w-3.5 h-3.5" />
-                    <span>Voir tout l’historique ({validatedSubmissions.length} missions)</span>
+                    <span>Voir tout l’historique ({historyEntries.length} opérations)</span>
                   </>
                 )}
               </button>

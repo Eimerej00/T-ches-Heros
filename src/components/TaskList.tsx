@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import {
   CheckSquare,
   Plus,
@@ -11,6 +11,7 @@ import {
   Edit2,
   Trash2,
   CheckCircle,
+  ArrowUpDown,
 } from 'lucide-react';
 import type { ChoreTask, FamilyMember, FamilyState, TaskCategory } from '../types.ts';
 import { api } from '../services/api.ts';
@@ -32,34 +33,89 @@ export const TaskList: React.FC<TaskListProps> = ({
 }) => {
   const [filterMode, setFilterMode] = useState<'all' | 'mine' | 'general' | 'category'>('all');
   const [selectedCategory, setSelectedCategory] = useState<TaskCategory | 'all'>('all');
+  const [sortMode, setSortMode] = useState<'frequency' | 'points' | 'alpha'>('frequency');
   const [searchQuery, setSearchQuery] = useState('');
   const [taskMenuOpenId, setTaskMenuOpenId] = useState<string | null>(null);
 
   const isGuardian = activeMember?.role === 'tuteur';
 
-  // Filter tasks
-  const filteredTasks = state.tasks.filter((task) => {
-    // Search query
-    if (searchQuery.trim()) {
-      const q = searchQuery.toLowerCase();
-      const matchTitle = task.title.toLowerCase().includes(q);
-      const matchDesc = task.description?.toLowerCase().includes(q) || false;
-      if (!matchTitle && !matchDesc) return false;
-    }
+  // Aggregate global family completion frequency (validated + pending submissions) per task
+  const taskUsageMap = useMemo(() => {
+    const map = new Map<string, { count: number; lastTimestamp: number }>();
+    state.submissions.forEach((sub) => {
+      if (sub.status !== 'validee' && sub.status !== 'en_attente') return;
+      if (!sub.taskId) return;
+      const ts = new Date(sub.submittedAt || sub.completedDate || 0).getTime() || 0;
+      const prev = map.get(sub.taskId);
+      if (prev) {
+        prev.count += 1;
+        if (ts > prev.lastTimestamp) prev.lastTimestamp = ts;
+      } else {
+        map.set(sub.taskId, { count: 1, lastTimestamp: ts });
+      }
+    });
+    return map;
+  }, [state.submissions]);
 
-    // Filter mode
-    if (filterMode === 'mine' && activeMember) {
-      if (task.targetType === 'general') return true;
-      return task.assignedTo.includes(activeMember.id);
-    }
-    if (filterMode === 'general') {
-      return task.targetType === 'general';
-    }
-    if (filterMode === 'category' && selectedCategory !== 'all') {
-      return task.category === selectedCategory;
-    }
-    return true;
-  });
+  // Filter and sort tasks
+  const filteredTasks = useMemo(() => {
+    const originalIndexMap = new Map<string, number>();
+    state.tasks.forEach((t, idx) => originalIndexMap.set(t.id, idx));
+
+    const filtered = state.tasks.filter((task) => {
+      // Search query
+      if (searchQuery.trim()) {
+        const q = searchQuery.toLowerCase();
+        const matchTitle = task.title.toLowerCase().includes(q);
+        const matchDesc = task.description?.toLowerCase().includes(q) || false;
+        if (!matchTitle && !matchDesc) return false;
+      }
+
+      // Filter mode
+      if (filterMode === 'mine' && activeMember) {
+        if (task.targetType === 'general') return true;
+        return task.assignedTo.includes(activeMember.id);
+      }
+      if (filterMode === 'general') {
+        return task.targetType === 'general';
+      }
+      if (filterMode === 'category' && selectedCategory !== 'all') {
+        return task.category === selectedCategory;
+      }
+      return true;
+    });
+
+    return [...filtered].sort((a, b) => {
+      const idxA = originalIndexMap.get(a.id) ?? 0;
+      const idxB = originalIndexMap.get(b.id) ?? 0;
+
+      if (sortMode === 'points') {
+        if (b.points !== a.points) return b.points - a.points;
+        const countA = taskUsageMap.get(a.id)?.count ?? 0;
+        const countB = taskUsageMap.get(b.id)?.count ?? 0;
+        if (countB !== countA) return countB - countA;
+        return idxA - idxB;
+      }
+
+      if (sortMode === 'alpha') {
+        const cmp = a.title.localeCompare(b.title, 'fr', { sensitivity: 'base' });
+        return cmp !== 0 ? cmp : idxA - idxB;
+      }
+
+      // Default: 'frequency' (most used by the family first, then most recent, then catalog order)
+      const usageA = taskUsageMap.get(a.id);
+      const usageB = taskUsageMap.get(b.id);
+      const countA = usageA?.count ?? 0;
+      const countB = usageB?.count ?? 0;
+      if (countB !== countA) return countB - countA;
+
+      const tsA = usageA?.lastTimestamp ?? 0;
+      const tsB = usageB?.lastTimestamp ?? 0;
+      if (tsB !== tsA) return tsB - tsA;
+
+      return idxA - idxB;
+    });
+  }, [state.tasks, searchQuery, filterMode, selectedCategory, activeMember, sortMode, taskUsageMap]);
 
   const handleDeleteTask = async (taskId: string, title: string) => {
     if (!confirm(`Supprimer la tâche « ${title} » ?`)) return;
@@ -119,55 +175,90 @@ export const TaskList: React.FC<TaskListProps> = ({
           />
         </div>
 
-        {/* Filter modes */}
-        <div className="flex flex-wrap items-center gap-1.5">
-          <button
-            onClick={() => setFilterMode('all')}
-            className={`px-3 py-1.5 rounded-xl text-xs font-bold transition ${
-              filterMode === 'all'
-                ? 'bg-indigo-600 text-white shadow-xs'
-                : 'bg-white text-slate-600 border border-slate-200 hover:border-slate-300'
-            }`}
-          >
-            Toutes
-          </button>
-
-          {activeMember && (
+        {/* Filter modes & Sort selector */}
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+          <div className="flex flex-wrap items-center gap-1.5">
             <button
-              onClick={() => setFilterMode('mine')}
-              className={`px-3 py-1.5 rounded-xl text-xs font-bold transition flex items-center gap-1.5 ${
-                filterMode === 'mine'
+              onClick={() => setFilterMode('all')}
+              className={`px-3 py-1.5 min-h-[38px] rounded-xl text-xs font-bold transition whitespace-nowrap shrink-0 cursor-pointer ${
+                filterMode === 'all'
                   ? 'bg-indigo-600 text-white shadow-xs'
                   : 'bg-white text-slate-600 border border-slate-200 hover:border-slate-300'
               }`}
             >
-              <span>Pour moi ({activeMember.name})</span>
+              Toutes
             </button>
-          )}
 
-          <button
-            onClick={() => setFilterMode('general')}
-            className={`px-3 py-1.5 rounded-xl text-xs font-bold transition flex items-center gap-1.5 ${
-              filterMode === 'general'
-                ? 'bg-indigo-600 text-white shadow-xs'
-                : 'bg-white text-slate-600 border border-slate-200 hover:border-slate-300'
-            }`}
-          >
-            <Users className="w-3.5 h-3.5" />
-            <span>Générales (Tous)</span>
-          </button>
+            {activeMember && (
+              <button
+                onClick={() => setFilterMode('mine')}
+                className={`px-3 py-1.5 min-h-[38px] rounded-xl text-xs font-bold transition flex items-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer ${
+                  filterMode === 'mine'
+                    ? 'bg-indigo-600 text-white shadow-xs'
+                    : 'bg-white text-slate-600 border border-slate-200 hover:border-slate-300'
+                }`}
+              >
+                <span>Pour moi ({activeMember.name})</span>
+              </button>
+            )}
 
-          <button
-            onClick={() => setFilterMode('category')}
-            className={`px-3 py-1.5 rounded-xl text-xs font-bold transition flex items-center gap-1.5 ${
-              filterMode === 'category'
-                ? 'bg-indigo-600 text-white shadow-xs'
-                : 'bg-white text-slate-600 border border-slate-200 hover:border-slate-300'
-            }`}
+            <button
+              onClick={() => setFilterMode('general')}
+              className={`px-3 py-1.5 min-h-[38px] rounded-xl text-xs font-bold transition flex items-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer ${
+                filterMode === 'general'
+                  ? 'bg-indigo-600 text-white shadow-xs'
+                  : 'bg-white text-slate-600 border border-slate-200 hover:border-slate-300'
+              }`}
+            >
+              <Users className="w-3.5 h-3.5" />
+              <span>Générales (Tous)</span>
+            </button>
+
+            <button
+              onClick={() => setFilterMode('category')}
+              className={`px-3 py-1.5 min-h-[38px] rounded-xl text-xs font-bold transition flex items-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer ${
+                filterMode === 'category'
+                  ? 'bg-indigo-600 text-white shadow-xs'
+                  : 'bg-white text-slate-600 border border-slate-200 hover:border-slate-300'
+              }`}
+            >
+              <Filter className="w-3.5 h-3.5" />
+              <span>Par Catégorie</span>
+            </button>
+          </div>
+
+          {/* Sort mode segmented selector */}
+          <div
+            className="inline-flex items-center gap-1 p-1 bg-slate-100 rounded-xl border border-slate-200/80 self-start sm:self-auto"
+            role="group"
+            aria-label="Trier les missions"
           >
-            <Filter className="w-3.5 h-3.5" />
-            <span>Par Catégorie</span>
-          </button>
+            <span className="pl-2 pr-1 text-[11px] font-semibold text-slate-500 flex items-center gap-1 whitespace-nowrap shrink-0">
+              <ArrowUpDown className="w-3 h-3" />
+              <span className="hidden md:inline">Tri :</span>
+            </span>
+            {[
+              { id: 'frequency' as const, label: 'Plus fréquentes' },
+              { id: 'points' as const, label: 'Points' },
+              { id: 'alpha' as const, label: 'A–Z' },
+            ].map((opt) => (
+              <button
+                key={opt.id}
+                type="button"
+                onClick={() => {
+                  sounds.playPop();
+                  setSortMode(opt.id);
+                }}
+                className={`px-2.5 py-1.5 min-h-[34px] rounded-lg text-xs font-bold transition whitespace-nowrap shrink-0 cursor-pointer ${
+                  sortMode === opt.id
+                    ? 'bg-white text-indigo-700 shadow-2xs'
+                    : 'text-slate-600 hover:text-slate-900'
+                }`}
+              >
+                {opt.label}
+              </button>
+            ))}
+          </div>
         </div>
 
         {/* Category sub-selector */}
@@ -215,8 +306,8 @@ export const TaskList: React.FC<TaskListProps> = ({
         <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5">
           {filteredTasks.map((task) => {
             const assignees = getAssigneeNames(task.assignedTo);
-            const isAssignedToMe = activeMember && task.assignedTo.includes(activeMember.id);
             const isGeneral = task.targetType === 'general';
+            const usageCount = taskUsageMap.get(task.id)?.count ?? 0;
 
             return (
               <div
@@ -243,7 +334,16 @@ export const TaskList: React.FC<TaskListProps> = ({
                               Personnelle
                             </span>
                           )}
-                          <span className="text-[10px] text-slate-400 capitalize">{task.category}</span>
+                          <span className="text-[11px] text-slate-400 capitalize">{task.category}</span>
+                          <span className="text-[11px] text-slate-300" aria-hidden="true">·</span>
+                          <span
+                            className={`text-[11px] tabular-nums ${
+                              usageCount > 0 ? 'font-semibold text-indigo-600' : 'text-slate-400'
+                            }`}
+                            title="Nombre total de réalisations dans la famille (validées et en attente)"
+                          >
+                            {usageCount > 0 ? `Fait ${usageCount}×` : '0×'}
+                          </span>
                         </div>
                         <h3 className="text-base font-bold text-slate-900 mt-0.5 leading-snug">{task.title}</h3>
                       </div>

@@ -13,10 +13,11 @@ interface LeaderboardProps {
 }
 
 export const Leaderboard: React.FC<LeaderboardProps> = ({ state, activeMember }) => {
-  // Sort members by total earned points
-  const sortedMembers = [...state.members].sort(
-    (a, b) => (b.totalEarnedPoints || b.points) - (a.totalEarnedPoints || a.points)
-  );
+  // Sort members by current points balance (with totalEarnedPoints as tie-breaker)
+  const sortedMembers = [...state.members].sort((a, b) => {
+    if (b.points !== a.points) return b.points - a.points;
+    return (b.totalEarnedPoints || 0) - (a.totalEarnedPoints || 0);
+  });
 
   return (
     <div className="space-y-6">
@@ -46,7 +47,7 @@ export const Leaderboard: React.FC<LeaderboardProps> = ({ state, activeMember })
               {sortedMembers[1]?.name}
             </div>
             <div className="text-[11px] font-bold text-indigo-600">
-              {sortedMembers[1]?.totalEarnedPoints} pts
+              {sortedMembers[1]?.points} pts
             </div>
             <div className="w-full h-16 bg-gradient-to-t from-slate-200 to-slate-100 rounded-t-2xl mt-2 flex items-center justify-center font-black text-slate-400 text-lg">
               🥈
@@ -65,7 +66,7 @@ export const Leaderboard: React.FC<LeaderboardProps> = ({ state, activeMember })
               {sortedMembers[0]?.name}
             </div>
             <div className="text-xs font-extrabold text-amber-600">
-              {sortedMembers[0]?.totalEarnedPoints} pts
+              {sortedMembers[0]?.points} pts
             </div>
             <div className="w-full h-24 bg-gradient-to-t from-amber-300 to-amber-200 rounded-t-2xl mt-2 flex items-center justify-center font-black text-amber-800 text-2xl shadow-xs">
               🥇
@@ -86,7 +87,7 @@ export const Leaderboard: React.FC<LeaderboardProps> = ({ state, activeMember })
                   {sortedMembers[2]?.name}
                 </div>
                 <div className="text-[11px] font-bold text-indigo-600">
-                  {sortedMembers[2]?.totalEarnedPoints} pts
+                  {sortedMembers[2]?.points} pts
                 </div>
                 <div className="w-full h-12 bg-gradient-to-t from-amber-700/20 to-amber-700/10 rounded-t-2xl mt-2 flex items-center justify-center font-black text-amber-800 text-lg">
                   🥉
@@ -144,20 +145,23 @@ export const Leaderboard: React.FC<LeaderboardProps> = ({ state, activeMember })
                       </span>
                     </div>
                     <div className="text-xs text-slate-500 font-medium mt-0.5">
-                      Niv. {member.level} — <span className="text-indigo-600 font-semibold">{member.title}</span>
+                      Niv. {level} — <span className="text-indigo-600 font-semibold">{title}</span>
                     </div>
                   </div>
                 </div>
 
                 <div className="text-right">
-                  <div className="font-black text-base text-indigo-600">{member.totalEarnedPoints} pts</div>
+                  <div className="font-black text-base text-indigo-600">{member.points} pts</div>
+                  <div className="text-[11px] font-semibold text-slate-400">
+                    Total gagné (XP) : {member.totalEarnedPoints} pts
+                  </div>
                 </div>
               </div>
 
               {/* XP Progress Bar to next level */}
               <div className="mt-3 pt-2.5 border-t border-slate-100">
                 <div className="flex justify-between items-center text-[10px] text-slate-400 mb-1">
-                  <span>Progression Niveau {member.level}</span>
+                  <span>Progression Niveau {level}</span>
                   <span>{progressPercent}%</span>
                 </div>
                 <div className="w-full h-2 bg-slate-100 rounded-full overflow-hidden">

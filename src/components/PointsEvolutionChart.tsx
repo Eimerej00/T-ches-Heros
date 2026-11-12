@@ -28,9 +28,20 @@ export const PointsEvolutionChart: React.FC<PointsEvolutionChartProps> = ({ stat
     const monthName = now.toLocaleDateString('fr-FR', { month: 'long', year: 'numeric' });
     const capitalizedMonthName = monthName.charAt(0).toUpperCase() + monthName.slice(1);
 
-    // Calculate baseline and monthly chore additions for each member
-    // All validated submissions in state
+    const toLocalDateStr = (raw?: string): string | null => {
+      if (!raw) return null;
+      if (/^\d{4}-\d{2}-\d{2}$/.test(raw)) return raw;
+      const d = new Date(raw);
+      if (isNaN(d.getTime())) return null;
+      const yyyy = d.getFullYear();
+      const mm = String(d.getMonth() + 1).padStart(2, '0');
+      const dd = String(d.getDate()).padStart(2, '0');
+      return `${yyyy}-${mm}-${dd}`;
+    };
+
+    // All validated submissions and shop reward claims in state
     const validatedSubmissions = state.submissions.filter((s) => s.status === 'validee');
+    const rewardClaims = state.rewardClaims || [];
 
     // Build timeline dates
     const datePoints: { dateStr: string; label: string }[] = [];
@@ -60,16 +71,16 @@ export const PointsEvolutionChart: React.FC<PointsEvolutionChartProps> = ({ stat
       }
     }
 
-    // Compute cumulative data points (integrating chores, bonuses, and malus)
+    // Compute cumulative net balance points (missions + bonus - malus - shop purchases)
     const data = datePoints.map(({ dateStr, label }) => {
       const point: Record<string, string | number> = { date: label };
 
       state.members.forEach((member) => {
-        // Sum of all validated submissions (chores, bonuses, malus) for this member up to this date, starting from 0
-        const netUpToDate = validatedSubmissions
+        const earnedUpToDate = validatedSubmissions
           .filter((s) => {
             const isParticipant = (s.participantIds && s.participantIds.includes(member.id)) || s.submittedBy === member.id;
-            return isParticipant && s.completedDate <= dateStr;
+            const subDate = toLocalDateStr(s.completedDate) || toLocalDateStr(s.submittedAt);
+            return isParticipant && (!subDate || subDate <= dateStr);
           })
           .reduce((sum, s) => {
             const count = s.participantIds && s.participantIds.length > 0 ? s.participantIds.length : 1;
@@ -77,7 +88,15 @@ export const PointsEvolutionChart: React.FC<PointsEvolutionChartProps> = ({ stat
             return sum + pts;
           }, 0);
 
-        point[member.id] = Math.max(0, netUpToDate);
+        const spentUpToDate = rewardClaims
+          .filter((c) => {
+            if (c.claimedBy !== member.id || !c.cost) return false;
+            const claimDate = toLocalDateStr(c.claimedAt);
+            return !claimDate || claimDate <= dateStr;
+          })
+          .reduce((sum, c) => sum + (c.cost || 0), 0);
+
+        point[member.id] = Math.max(0, earnedUpToDate - spentUpToDate);
       });
 
       return point;
@@ -120,11 +139,11 @@ export const PointsEvolutionChart: React.FC<PointsEvolutionChartProps> = ({ stat
               <TrendingUp className="w-4 h-4" />
             </div>
             <h2 className="text-base sm:text-lg font-black text-slate-900 tracking-tight">
-              Évolution des Points Cumulés
+              Évolution des Points
             </h2>
           </div>
           <p className="text-xs text-slate-500 mt-0.5 ml-10">
-            Progression des héros de la tribu au cours de {currentMonthName}
+            Solde de points des héros de la tribu au cours de {currentMonthName}
           </p>
         </div>
 
@@ -256,7 +275,7 @@ export const PointsEvolutionChart: React.FC<PointsEvolutionChartProps> = ({ stat
       <div className="flex items-center gap-2 text-[11px] text-slate-400 pt-1 border-t border-slate-100">
         <Info className="w-3.5 h-3.5 flex-shrink-0 text-slate-400" />
         <span>
-          Les points grimpent au fur et à mesure que les missions sont validées par les tuteurs.
+          Les points évoluent au fil des missions validées, bonus/malus et achats dans la boutique.
         </span>
       </div>
     </div>
