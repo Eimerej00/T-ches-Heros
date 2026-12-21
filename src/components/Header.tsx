@@ -167,7 +167,7 @@ export const Header: React.FC<HeaderProps> = ({
                     </button>
 
                     {/* Security & Logout button */}
-                    {(authService.getState().user || authService.getState().isPinUnlocked) && (
+                    {authService.getState().user && (
                       <div className="mt-1 pt-1.5 border-t border-slate-100">
                         <div className="px-2 py-1 bg-slate-50 rounded-lg mb-1.5 text-left">
                           <div className="flex items-center gap-1 text-[10px] font-bold text-emerald-700">

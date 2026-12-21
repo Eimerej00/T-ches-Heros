@@ -127,10 +127,9 @@ export default function App() {
     );
   }
 
-  // 2. Check Authentication & Whitelist (or PIN unlock)
-  const isAuthorized = Boolean(authState.user) || authState.isPinUnlocked;
-  if (!isAuthorized) {
-    return <AuthScreen authState={authState} guardianPin={state?.settings?.guardianPin || ''} />;
+  // 2. Connexion Google obligatoire (le PIN ne sert qu'à basculer en mode tuteur)
+  if (!authState.user) {
+    return <AuthScreen authState={authState} />;
   }
 
   // 3. Family State loading

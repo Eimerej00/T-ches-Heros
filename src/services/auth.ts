@@ -15,38 +15,29 @@ export interface AuthState {
   user: User | null;
   isLoading: boolean;
   isSignedIn: boolean;
-  isPinUnlocked: boolean;
   error: string | null;
   errorCode: string | null;
   unauthorizedDomain: string | null;
 }
 
-const PIN_STORAGE_KEY = 'taches_heros_parent_pin_unlocked';
+// Ancienne clé du déverrouillage PIN d'entrée, supprimée : purgée au démarrage.
+const LEGACY_PIN_STORAGE_KEY = 'taches_heros_parent_pin_unlocked';
 
 class AuthService {
   private user: User | null = null;
   private isLoading: boolean = true;
-  private isPinUnlocked: boolean = false;
   private listeners: Set<(state: AuthState) => void> = new Set();
   private lastError: string | null = null;
   private lastErrorCode: string | null = null;
   private unauthorizedDomain: string | null = null;
 
   constructor() {
-    this.checkSavedPinUnlock();
-    this.init();
-  }
-
-  private checkSavedPinUnlock() {
-    if (typeof window === 'undefined') return;
     try {
-      const saved = localStorage.getItem(PIN_STORAGE_KEY);
-      if (saved === 'true') {
-        this.isPinUnlocked = true;
-      }
+      localStorage.removeItem(LEGACY_PIN_STORAGE_KEY);
     } catch {
       // Ignore
     }
+    this.init();
   }
 
   private init() {
@@ -90,29 +81,10 @@ class AuthService {
       user: this.user,
       isLoading: this.isLoading,
       isSignedIn,
-      isPinUnlocked: this.isPinUnlocked,
       error: this.lastError,
       errorCode: this.lastErrorCode,
       unauthorizedDomain: this.unauthorizedDomain,
     };
-  }
-
-  public unlockWithPin(enteredPin: string, correctPin?: string): boolean {
-    // Aucun PIN par défaut : seul le PIN réglé dans les paramètres familiaux
-    // (protégés par les règles Firestore) peut déverrouiller l'interface.
-    if (enteredPin && correctPin && enteredPin.trim() === correctPin.trim()) {
-      this.isPinUnlocked = true;
-      this.lastError = null;
-      this.lastErrorCode = null;
-      try {
-        localStorage.setItem(PIN_STORAGE_KEY, 'true');
-      } catch {
-        // Ignore
-      }
-      this.notify();
-      return true;
-    }
-    return false;
   }
 
   public async loginWithGoogle(): Promise<{ success: boolean; error?: string; errorCode?: string }> {
@@ -167,12 +139,11 @@ class AuthService {
       console.error('Error during logout:', err);
     } finally {
       this.user = null;
-      this.isPinUnlocked = false;
       this.lastError = null;
       this.lastErrorCode = null;
       this.unauthorizedDomain = null;
       try {
-        localStorage.removeItem(PIN_STORAGE_KEY);
+        localStorage.removeItem(LEGACY_PIN_STORAGE_KEY);
       } catch {
         // Ignore
       }

@@ -225,11 +225,6 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ isOpen, onClose, s
               <span className="truncate">{authService.getState().user?.email}</span>
               <span className="text-[9px] font-bold text-emerald-600 ml-2 flex-shrink-0">Connecté</span>
             </div>
-          ) : authService.getState().isPinUnlocked ? (
-            <div className="text-[11px] text-slate-700 bg-white/80 p-2 rounded-lg border border-indigo-100/80 flex items-center justify-between">
-              <span>Déverrouillé via Code PIN Parent</span>
-              <span className="text-[9px] font-bold text-amber-600 ml-2 flex-shrink-0">Session locale</span>
-            </div>
           ) : null}
           <button
             type="button"

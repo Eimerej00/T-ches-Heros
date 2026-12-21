@@ -4,29 +4,21 @@ import {
   ShieldCheck,
   ShieldAlert,
   Lock,
-  KeyRound,
-  LogOut,
   AlertCircle,
   ExternalLink,
   Copy,
   Check,
   RefreshCw,
-  ChevronDown,
-  ChevronUp,
 } from 'lucide-react';
 import { authService, type AuthState } from '../services/auth.ts';
 
 interface AuthScreenProps {
   authState: AuthState;
-  guardianPin?: string;
 }
 
-export const AuthScreen: React.FC<AuthScreenProps> = ({ authState, guardianPin = '' }) => {
+export const AuthScreen: React.FC<AuthScreenProps> = ({ authState }) => {
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
-  const [pinInput, setPinInput] = useState('');
-  const [pinError, setPinError] = useState<string | null>(null);
-  const [showPinUnlock, setShowPinUnlock] = useState(false);
   const [copiedDomain, setCopiedDomain] = useState(false);
 
   const { user, isLoading, error, errorCode, unauthorizedDomain } = authState;
@@ -41,39 +33,9 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({ authState, guardianPin =
       const res = await authService.loginWithGoogle();
       if (!res.success && res.error) {
         setErrorMessage(res.error);
-        if (res.errorCode === 'auth/unauthorized-domain') {
-          // Open PIN unlock automatically as immediate alternative
-          setShowPinUnlock(true);
-        }
       }
     } finally {
       setIsSubmitting(false);
-    }
-  };
-
-  const handleLogout = async () => {
-    setIsSubmitting(true);
-    setErrorMessage(null);
-    setPinError(null);
-    try {
-      await authService.logout();
-    } finally {
-      setIsSubmitting(false);
-    }
-  };
-
-  const handlePinSubmit = (e: React.FormEvent) => {
-    e.preventDefault();
-    setPinError(null);
-    if (!pinInput.trim()) {
-      setPinError('Veuillez saisir votre code PIN.');
-      return;
-    }
-
-    const success = authService.unlockWithPin(pinInput, guardianPin);
-    if (!success) {
-      setPinError('Code PIN incorrect.');
-      setPinInput('');
     }
   };
 
@@ -207,63 +169,6 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({ authState, guardianPin =
               )}
             </button>
 
-            {/* Alternative: PIN Unlock Accordion / Section */}
-            <div className="pt-1">
-              <button
-                type="button"
-                onClick={() => setShowPinUnlock(!showPinUnlock)}
-                className="inline-flex items-center gap-1.5 text-xs text-indigo-200 hover:text-white transition py-1 px-2.5 rounded-lg hover:bg-white/5 cursor-pointer"
-              >
-                <KeyRound className="w-3.5 h-3.5 text-amber-400" />
-                <span>Déverrouiller avec le Code PIN Tuteur</span>
-                {showPinUnlock ? <ChevronUp className="w-3.5 h-3.5" /> : <ChevronDown className="w-3.5 h-3.5" />}
-              </button>
-
-              {showPinUnlock && (
-                <form
-                  onSubmit={handlePinSubmit}
-                  className="mt-3 p-4 rounded-2xl bg-white/5 border border-white/10 text-left space-y-3 animate-in fade-in duration-200"
-                >
-                  <div className="flex items-center justify-between">
-                    <span className="text-xs font-bold text-white flex items-center gap-1.5">
-                      <Lock className="w-3.5 h-3.5 text-amber-400" />
-                      <span>Code PIN Parent</span>
-                    </span>
-                    <span className="text-[10px] text-slate-400">4 chiffres</span>
-                  </div>
-
-                  <p className="text-[11px] text-slate-300 leading-snug">
-                    Déverrouille immédiatement l'application sur cet appareil pour toute la famille.
-                  </p>
-
-                  <div className="flex items-center gap-2">
-                    <input
-                      type="password"
-                      maxLength={6}
-                      value={pinInput}
-                      onChange={(e) => setPinInput(e.target.value)}
-                      placeholder="••••"
-                      autoFocus
-                      className="flex-1 py-2 px-3 rounded-xl bg-slate-900/90 border border-white/20 text-center font-mono text-base tracking-widest text-white focus:outline-none focus:border-indigo-400"
-                    />
-                    <button
-                      type="submit"
-                      className="py-2 px-4 rounded-xl bg-indigo-600 hover:bg-indigo-500 active:scale-95 text-white font-bold text-xs transition cursor-pointer shadow-md"
-                    >
-                      Valider
-                    </button>
-                  </div>
-
-                  {pinError && (
-                    <div className="text-[11px] text-rose-300 font-semibold flex items-center gap-1">
-                      <AlertCircle className="w-3 h-3" />
-                      <span>{pinError}</span>
-                    </div>
-                  )}
-                </form>
-              )}
-            </div>
-
             {/* Privacy Card — WITHOUT exposing personal email addresses */}
             <div className="p-3.5 rounded-2xl bg-white/5 border border-white/10 text-left space-y-1.5">
               <div className="flex items-center gap-1.5 text-xs font-bold text-indigo-200">
@@ -274,7 +179,7 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({ authState, guardianPin =
                 L’accès est réservé aux comptes Google de la famille, contrôlés par les règles de sécurité de la base de données.
               </p>
               <p className="text-[11px] text-slate-400 leading-snug">
-                💡 Une fois déverrouillé sur votre téléphone ou tablette, toute la famille (Philéas, Giliane...) peut utiliser l’application librement.
+                💡 Chaque membre de la famille se connecte avec son propre compte Google sur son appareil.
               </p>
             </div>
           </div>
