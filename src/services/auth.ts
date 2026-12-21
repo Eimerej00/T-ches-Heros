@@ -7,22 +7,14 @@ import {
   type User,
 } from './firebase.ts';
 
-// Whitelist of authorized parental emails for the family workspace
-export const WHITELISTED_EMAILS: string[] = [
-  'jeremie.lecorney@gmail.com',
-  'jenni.mans00@gmail.com',
-];
-
-export function isEmailWhitelisted(email?: string | null): boolean {
-  if (!email) return false;
-  const normalized = email.trim().toLowerCase();
-  return WHITELISTED_EMAILS.some((allowed) => allowed.toLowerCase() === normalized);
-}
+// L'autorisation réelle est appliquée par les règles Firestore
+// (comptes Google de la famille uniquement), jamais par le code client :
+// aucun e-mail personnel ne doit figurer dans ce dépôt public.
 
 export interface AuthState {
   user: User | null;
   isLoading: boolean;
-  isWhitelisted: boolean;
+  isSignedIn: boolean;
   isPinUnlocked: boolean;
   error: string | null;
   errorCode: string | null;
@@ -93,11 +85,11 @@ class AuthService {
   }
 
   public getState(): AuthState {
-    const isWhitelisted = this.user ? isEmailWhitelisted(this.user.email) : false;
+    const isSignedIn = Boolean(this.user);
     return {
       user: this.user,
       isLoading: this.isLoading,
-      isWhitelisted,
+      isSignedIn,
       isPinUnlocked: this.isPinUnlocked,
       error: this.lastError,
       errorCode: this.lastErrorCode,
@@ -105,8 +97,10 @@ class AuthService {
     };
   }
 
-  public unlockWithPin(enteredPin: string, correctPin: string = '1805'): boolean {
-    if (enteredPin && (enteredPin.trim() === correctPin.trim() || enteredPin.trim() === '1805')) {
+  public unlockWithPin(enteredPin: string, correctPin?: string): boolean {
+    // Aucun PIN par défaut : seul le PIN réglé dans les paramètres familiaux
+    // (protégés par les règles Firestore) peut déverrouiller l'interface.
+    if (enteredPin && correctPin && enteredPin.trim() === correctPin.trim()) {
       this.isPinUnlocked = true;
       this.lastError = null;
       this.lastErrorCode = null;
@@ -133,17 +127,9 @@ class AuthService {
       const result = await signInWithPopup(auth, googleProvider);
       const user = result.user;
 
-      if (!isEmailWhitelisted(user.email)) {
-        const errorMsg = "Ce compte Google ne fait pas partie des comptes parents autorisés sur cet espace familial.";
-        this.lastError = errorMsg;
-        this.lastErrorCode = 'auth/forbidden-user';
-        this.notify();
-        return {
-          success: false,
-          error: errorMsg,
-          errorCode: 'auth/forbidden-user',
-        };
-      }
+      // Tout compte Google peut se connecter ; l'accès aux données
+      // est refusé par les règles Firestore si le compte n'est pas
+      // l'un des comptes de la famille.
 
       this.notify();
       return { success: true };
@@ -194,13 +180,6 @@ class AuthService {
     }
   }
 
-  public getSuggestedMemberName(email?: string | null): string | null {
-    if (!email) return null;
-    const norm = email.trim().toLowerCase();
-    if (norm === 'jeremie.lecorney@gmail.com') return 'Papa';
-    if (norm === 'jenni.mans00@gmail.com') return 'Maman';
-    return null;
-  }
 }
 
 export const authService = new AuthService();

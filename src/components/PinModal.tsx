@@ -36,10 +36,11 @@ export const PinModal: React.FC<PinModalProps> = ({
 
   if (!isOpen || !targetMember) return null;
 
-  const effectiveCorrectPin = (typeof correctPin === 'string' ? correctPin : String(correctPin ?? '1805')).trim() || '1805';
+  // Aucun PIN par défaut : sans PIN réglé dans les paramètres, rien ne déverrouille.
+  const effectiveCorrectPin = (typeof correctPin === 'string' ? correctPin : String(correctPin ?? '')).trim();
 
   const handleVerify = (candidatePin: string) => {
-    if (candidatePin === effectiveCorrectPin) {
+    if (effectiveCorrectPin && candidatePin === effectiveCorrectPin) {
       setError(null);
       setIsSuccess(true);
       sounds.playSuccess();

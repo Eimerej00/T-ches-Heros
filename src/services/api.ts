@@ -6,6 +6,7 @@ import { authService } from './auth.ts';
 const LOCAL_STORAGE_KEY = 'taches_heros_state_v1';
 const ACTIVE_MEMBER_KEY = 'taches_heros_active_member_id';
 const FIRESTORE_FAMILY_DOC = 'main';
+const FIRESTORE_HISTORY_DOC = 'main-history';
 
 class ApiService {
   private state: FamilyState | null = null;
@@ -16,6 +17,10 @@ class ApiService {
   private syncError: string | null = null;
   private isFirestoreConnected: boolean = false;
   private firestoreUnsubscribe: (() => void) | null = null;
+  // Anti-corruption : aucune écriture cloud tant qu'une lecture cloud
+  // réussie n'a pas confirmé que le document familial existe.
+  private hasCloudState: boolean = false;
+  private lastCloudState: FamilyState | null = null;
 
   constructor() {
     this.loadLocalCache();
@@ -25,15 +30,45 @@ class ApiService {
   }
 
   private isAuthorizedSession(): boolean {
-    const authState = authService.getState();
-    return Boolean(authState.isWhitelisted || authState.isPinUnlocked);
+    // Seule une session Google peut synchroniser : les règles Firestore
+    // n'autorisent que les comptes de la famille. Le PIN ne déverrouille
+    // que l'interface locale, il ne donne aucun accès à la base.
+    return Boolean(authService.getState().user);
+  }
+
+  /**
+   * Écrit l'état complet dans Firestore après avoir copié l'état cloud
+   * précédent dans le document d'historique (filet de sécurité en cas
+   * d'écrasement accidentel). Refuse d'écrire si aucune lecture cloud
+   * réussie n'a eu lieu : on ne recrée jamais le document familial
+   * depuis le cache local ou les données d'exemple.
+   */
+  private async writeCloudState(next: FamilyState, previous?: FamilyState | null): Promise<boolean> {
+    if (!this.isAuthorizedSession()) return false;
+    if (!this.hasCloudState) {
+      this.syncError = 'Synchronisation en pause : lecture cloud non confirmée, aucune donnée écrasée.';
+      this.notify();
+      return false;
+    }
+    const familyRef = doc(db, 'families', FIRESTORE_FAMILY_DOC);
+    const prev = previous ?? this.lastCloudState;
+    if (prev && JSON.stringify(prev) !== JSON.stringify(next)) {
+      const historyRef = doc(db, 'families', FIRESTORE_HISTORY_DOC);
+      await setDoc(historyRef, {
+        savedAt: Date.now(),
+        state: JSON.parse(JSON.stringify(prev)),
+      });
+    }
+    await setDoc(familyRef, JSON.parse(JSON.stringify(next)));
+    this.lastCloudState = JSON.parse(JSON.stringify(next));
+    return true;
   }
 
   private setupAuthSync() {
     if (typeof window === 'undefined') return;
 
     authService.subscribe((authState) => {
-      const authorized = authState.isWhitelisted || authState.isPinUnlocked;
+      const authorized = Boolean(authState.user);
       if (authorized) {
         if (!this.firestoreUnsubscribe) {
           this.initFirestoreSync();
@@ -245,30 +280,35 @@ class ApiService {
           if (snapshot.exists()) {
             const data = snapshot.data() as FamilyState;
             if (data && Array.isArray(data.members) && Array.isArray(data.tasks)) {
+              this.hasCloudState = true;
+              this.lastCloudState = JSON.parse(JSON.stringify(data));
               const { state: reconciled, needsCloudWriteback } = this.reconcileWithIncoming(data);
               this.saveLocalCache(reconciled);
 
               // If local had submissions that cloud was missing, push merged state back to cloud immediately
               if (needsCloudWriteback) {
-                const sanitized = JSON.parse(JSON.stringify(reconciled));
-                setDoc(familyRef, sanitized).catch((err) => {
+                this.writeCloudState(reconciled, data).catch((err) => {
                   console.warn('Firestore writeback notice:', err);
                 });
               }
             }
           } else {
-            // First time setup on cloud: initialize Firestore with initial state
-            if (this.state) {
-              const sanitized = JSON.parse(JSON.stringify(this.state));
-              setDoc(familyRef, sanitized).catch((err) => {
-                console.warn('Firestore initial setDoc notice:', err);
-              });
-            }
+            // Document absent : on ne le recrée JAMAIS automatiquement
+            // depuis le cache ou les données d'exemple (risque d'écraser
+            // l'historique familial). La restauration passe par l'import
+            // explicite d'une sauvegarde dans les paramètres.
+            this.hasCloudState = false;
+            this.syncError = 'Document familial introuvable dans le cloud : aucune recréation automatique, importez une sauvegarde depuis les paramètres si besoin.';
+            this.notify();
           }
         },
         (error) => {
           console.warn('Firestore real-time sync notice:', error.message);
           this.isFirestoreConnected = false;
+          if ((error as { code?: string }).code === 'permission-denied') {
+            this.syncError = "Ce compte Google n'est pas autorisé pour l'espace familial : aucune donnée synchronisée.";
+            this.notify();
+          }
         }
       );
     } catch (err) {
@@ -352,6 +392,8 @@ class ApiService {
           if (snap.exists()) {
             const cloudData = snap.data() as FamilyState;
             if (cloudData && Array.isArray(cloudData.members)) {
+              this.hasCloudState = true;
+              this.lastCloudState = JSON.parse(JSON.stringify(cloudData));
               fetchedState = cloudData;
             }
           }
@@ -388,9 +430,7 @@ class ApiService {
 
         if (needsCloudWriteback && this.isAuthorizedSession()) {
           try {
-            const familyRef = doc(db, 'families', FIRESTORE_FAMILY_DOC);
-            const sanitized = JSON.parse(JSON.stringify(reconciled));
-            await setDoc(familyRef, sanitized);
+            await this.writeCloudState(reconciled);
           } catch {
             // Ignore
           }
@@ -422,11 +462,11 @@ class ApiService {
         this.saveLocalCache(updatedState);
 
         // 2. Broadcast immediately and reliably to Firebase Firestore so all family devices receive update
+        // (copie d'historique de l'état précédent incluse, écriture refusée
+        // si aucune lecture cloud réussie n'a confirmé le document)
         if (this.isAuthorizedSession()) {
           try {
-            const familyRef = doc(db, 'families', FIRESTORE_FAMILY_DOC);
-            const sanitized = JSON.parse(JSON.stringify(updatedState));
-            await setDoc(familyRef, sanitized);
+            await this.writeCloudState(updatedState);
           } catch (e) {
             console.warn('Firestore dispatch notice:', e);
           }
@@ -466,6 +506,59 @@ class ApiService {
       familyCode: this.state?.settings.familyCode || 'TRIBU-42',
       familyName: this.state?.settings.familyName || 'La Famille',
     };
+  }
+
+  /** État courant, pour l'export de sauvegarde JSON depuis les paramètres. */
+  public exportState(): FamilyState | null {
+    return this.state ? JSON.parse(JSON.stringify(this.state)) : null;
+  }
+
+  /**
+   * Restauration explicite d'une sauvegarde JSON (action volontaire dans
+   * les paramètres). C'est la seule voie qui peut recréer le document
+   * familial s'il a disparu du cloud. L'état cloud précédent est copié
+   * dans l'historique avant remplacement quand il existe.
+   */
+  public async importState(imported: unknown): Promise<{ success: boolean; error?: string }> {
+    const candidate = imported as FamilyState | null;
+    if (
+      !candidate ||
+      !Array.isArray(candidate.members) ||
+      !Array.isArray(candidate.tasks) ||
+      !Array.isArray(candidate.submissions) ||
+      !candidate.settings ||
+      typeof candidate.settings !== 'object'
+    ) {
+      return { success: false, error: 'Fichier de sauvegarde invalide : structure familiale non reconnue.' };
+    }
+    const clean: FamilyState = {
+      settings: candidate.settings,
+      members: candidate.members,
+      tasks: candidate.tasks,
+      submissions: candidate.submissions,
+      rewards: Array.isArray(candidate.rewards) ? candidate.rewards : [],
+      rewardClaims: Array.isArray(candidate.rewardClaims) ? candidate.rewardClaims : [],
+      lastUpdated: Date.now(),
+    };
+    if (this.isAuthorizedSession()) {
+      try {
+        if (this.hasCloudState && this.lastCloudState) {
+          const historyRef = doc(db, 'families', FIRESTORE_HISTORY_DOC);
+          await setDoc(historyRef, {
+            savedAt: Date.now(),
+            state: JSON.parse(JSON.stringify(this.lastCloudState)),
+          });
+        }
+        const familyRef = doc(db, 'families', FIRESTORE_FAMILY_DOC);
+        await setDoc(familyRef, JSON.parse(JSON.stringify(clean)));
+        this.hasCloudState = true;
+        this.lastCloudState = JSON.parse(JSON.stringify(clean));
+      } catch (e) {
+        return { success: false, error: `Écriture cloud refusée : ${(e as Error).message}` };
+      }
+    }
+    this.saveLocalCache(clean);
+    return { success: true };
   }
 
   public getActiveMemberId(): string | null {

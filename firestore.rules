@@ -1,10 +1,24 @@
 rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
-    // Allows full real-time synchronization of the family chore workspace
-    // for authorized family devices (whitelisted Google parents & PIN-unlocked devices)
+    // MODELE SANS ADRESSES REELLES.
+    // Les regles effectivement deployees vivent dans la console Firebase
+    // (Firestore > Regles) et listent les comptes Google de la famille.
+    // Ne jamais committer les e-mails reels, surtout ceux des enfants,
+    // dans ce depot public : remplacer les exemples ci-dessous uniquement
+    // dans la console.
+    function isFamilyMember() {
+      return request.auth != null
+        && request.auth.token.email in [
+          'parent1@exemple.fr',
+          'parent2@exemple.fr',
+          'enfant1@exemple.fr',
+          'enfant2@exemple.fr'
+        ];
+    }
+
     match /families/{familyId} {
-      allow read, write: if true;
+      allow read, write: if isFamilyMember();
     }
 
     match /{document=**} {
@@ -12,4 +26,3 @@ service cloud.firestore {
     }
   }
 }
-

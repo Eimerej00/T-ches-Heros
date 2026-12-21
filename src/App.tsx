@@ -67,12 +67,7 @@ export default function App() {
       if (savedId && newState.members.some((m) => m.id === savedId)) {
         setActiveMemberId(savedId);
       } else if (newState.members.length > 0) {
-        // If logged-in user matches a parent, prefer that parent
-        const suggested = authService.getSuggestedMemberName(authService.getState().user?.email);
-        const parentMember = suggested
-          ? newState.members.find((m) => m.name.toLowerCase() === suggested.toLowerCase())
-          : null;
-        const defaultMember = parentMember || newState.members.find((m) => m.role === 'joueur') || newState.members[0];
+        const defaultMember = newState.members.find((m) => m.role === 'joueur') || newState.members[0];
         setActiveMemberId(defaultMember.id);
         api.setActiveMemberId(defaultMember.id);
       }
@@ -133,9 +128,9 @@ export default function App() {
   }
 
   // 2. Check Authentication & Whitelist (or PIN unlock)
-  const isAuthorized = (authState.user && authState.isWhitelisted) || authState.isPinUnlocked;
+  const isAuthorized = Boolean(authState.user) || authState.isPinUnlocked;
   if (!isAuthorized) {
-    return <AuthScreen authState={authState} guardianPin={state?.settings?.guardianPin || '1805'} />;
+    return <AuthScreen authState={authState} guardianPin={state?.settings?.guardianPin || ''} />;
   }
 
   // 3. Family State loading
@@ -156,6 +151,13 @@ export default function App() {
 
   return (
     <div className="min-h-screen bg-slate-50 flex flex-col font-sans pb-20 sm:pb-8">
+      {/* Sync error banner (ex. compte Google non autorisé par les règles Firestore) */}
+      {syncStatus.syncError && (
+        <div className="bg-rose-600 text-white text-xs font-bold py-1.5 px-4 text-center flex items-center justify-center gap-2 shadow-xs">
+          <span>{syncStatus.syncError}</span>
+        </div>
+      )}
+
       {/* Offline Toast Notification */}
       {!syncStatus.isOnline && (
         <div className="bg-amber-500 text-white text-xs font-bold py-1.5 px-4 text-center flex items-center justify-center gap-2 shadow-xs">
@@ -414,7 +416,7 @@ export default function App() {
       <PinModal
         isOpen={!!pendingGuardianMember}
         targetMember={pendingGuardianMember}
-        correctPin={state.settings.guardianPin || '1805'}
+        correctPin={state.settings.guardianPin || ''}
         onSuccess={() => {
           if (pendingGuardianMember) {
             handleSelectActiveMember(pendingGuardianMember.id);

@@ -21,7 +21,7 @@ interface AuthScreenProps {
   guardianPin?: string;
 }
 
-export const AuthScreen: React.FC<AuthScreenProps> = ({ authState, guardianPin = '1805' }) => {
+export const AuthScreen: React.FC<AuthScreenProps> = ({ authState, guardianPin = '' }) => {
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [pinInput, setPinInput] = useState('');
@@ -29,7 +29,7 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({ authState, guardianPin =
   const [showPinUnlock, setShowPinUnlock] = useState(false);
   const [copiedDomain, setCopiedDomain] = useState(false);
 
-  const { user, isWhitelisted, isLoading, error, errorCode, unauthorizedDomain } = authState;
+  const { user, isLoading, error, errorCode, unauthorizedDomain } = authState;
 
   const currentDomain =
     unauthorizedDomain || (typeof window !== 'undefined' ? window.location.hostname : 'eimerej00.github.io');
@@ -109,33 +109,6 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({ authState, guardianPin =
             <span>Espace Familial Privé</span>
           </div>
         </div>
-
-        {/* State 1: Logged in with Google but UNAUTHORIZED (not in whitelist) */}
-        {user && !isWhitelisted && (
-          <div className="space-y-4 animate-in fade-in slide-in-from-bottom-2 duration-300">
-            <div className="p-4 rounded-2xl bg-rose-500/15 border border-rose-500/30 text-left space-y-2.5">
-              <div className="flex items-center gap-2 text-rose-300 font-bold text-sm">
-                <ShieldAlert className="w-5 h-5 flex-shrink-0 text-rose-400" />
-                <span>Accès non autorisé</span>
-              </div>
-              <p className="text-xs text-rose-100 leading-relaxed">
-                Le compte Google connecté n'a pas accès à cet espace privé familial.
-              </p>
-              <p className="text-[11px] text-rose-200/80">
-                Seuls les comptes des parents de la famille peuvent déverrouiller l'application.
-              </p>
-            </div>
-
-            <button
-              onClick={handleLogout}
-              disabled={isSubmitting}
-              className="w-full py-3.5 px-4 rounded-2xl bg-white/15 hover:bg-white/20 active:scale-98 border border-white/20 font-bold text-sm text-white flex items-center justify-center gap-2 transition cursor-pointer"
-            >
-              <LogOut className="w-4 h-4" />
-              <span>Changer de compte Google</span>
-            </button>
-          </div>
-        )}
 
         {/* State 2: Not logged in */}
         {!user && (
@@ -298,7 +271,7 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({ authState, guardianPin =
                 <span>Espace Privé Familial Sécurisé</span>
               </div>
               <p className="text-xs text-slate-300 leading-relaxed">
-                L’accès est réservé aux parents de la famille autorisés.
+                L’accès est réservé aux comptes Google de la famille, contrôlés par les règles de sécurité de la base de données.
               </p>
               <p className="text-[11px] text-slate-400 leading-snug">
                 💡 Une fois déverrouillé sur votre téléphone ou tablette, toute la famille (Philéas, Giliane...) peut utiliser l’application librement.

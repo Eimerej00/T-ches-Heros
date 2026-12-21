@@ -1,9 +1,9 @@
 import React, { useState } from 'react';
-import { Settings, Shield, ShieldCheck, Lock, RotateCcw, X, Check, AlertCircle, LogOut } from 'lucide-react';
+import { Settings, Shield, ShieldCheck, Lock, RotateCcw, X, Check, AlertCircle, LogOut, Download, Upload } from 'lucide-react';
 import type { FamilyState } from '../types.ts';
 import { api } from '../services/api.ts';
 import { sounds } from '../services/audio.ts';
-import { authService, WHITELISTED_EMAILS } from '../services/auth.ts';
+import { authService } from '../services/auth.ts';
 
 interface SettingsModalProps {
   isOpen: boolean;
@@ -82,14 +82,38 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ isOpen, onClose, s
     }
   };
 
-  const handleResetDemo = async () => {
-    if (!confirm('Réinitialiser toutes les données de la famille avec les données de démonstration ?')) {
+  const handleExportBackup = () => {
+    const data = api.exportState();
+    if (!data) return;
+    const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `taches-heros_backup_${new Date().toISOString().slice(0, 10)}.json`;
+    a.click();
+    URL.revokeObjectURL(url);
+    setMessage('Sauvegarde téléchargée : conservez-la en lieu sûr.');
+  };
+
+  const handleImportBackup = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    if (!confirm('Restaurer cette sauvegarde ? Elle remplacera les données familiales actuelles (une copie de l\'état actuel est conservée dans l\'historique cloud).')) {
       return;
     }
-    const res = await api.dispatchAction('RESET_DEMO', {});
-    if (res.success) {
-      sounds.playFanfare();
-      onClose();
+    try {
+      const parsed = JSON.parse(await file.text());
+      const res = await api.importState(parsed);
+      if (res.success) {
+        sounds.playSuccess();
+        setMessage('Sauvegarde restaurée avec succès !');
+        setTimeout(() => onClose(), 1200);
+      } else {
+        setMessage(res.error || 'Import impossible.');
+      }
+    } catch {
+      setMessage('Fichier illisible : ce n\'est pas une sauvegarde JSON valide.');
     }
   };
 
@@ -187,14 +211,14 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ isOpen, onClose, s
           <div className="flex items-center justify-between">
             <div className="flex items-center gap-1.5 text-xs font-bold text-indigo-950">
               <ShieldCheck className="w-4 h-4 text-emerald-600" />
-              <span>Protection & Liste Blanche Famille</span>
+              <span>Protection & Comptes Famille</span>
             </div>
             <span className="text-[10px] font-extrabold px-1.5 py-0.5 rounded-md bg-emerald-100 text-emerald-800 border border-emerald-200">
               Actif
             </span>
           </div>
           <p className="text-[11px] text-indigo-900/80 leading-snug">
-            Accès sécurisé réservé aux parents de la famille autorisés.
+            Accès aux données réservé aux comptes Google de la famille, contrôlé par les règles de sécurité Firestore.
           </p>
           {authService.getState().user ? (
             <div className="text-[11px] font-mono text-slate-700 bg-white/80 p-2 rounded-lg border border-indigo-100/80 flex items-center justify-between">
@@ -248,16 +272,24 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ isOpen, onClose, s
             </button>
           </div>
 
-          <div className="flex items-center justify-between pt-2 border-t border-slate-100">
-            <span className="text-[11px] text-slate-400">Remettre les données d'exemple :</span>
-            <button
-              type="button"
-              onClick={handleResetDemo}
-              className="text-xs text-rose-600 hover:text-rose-800 font-semibold flex items-center gap-1 p-1 hover:bg-rose-50 rounded-lg transition"
-            >
-              <RotateCcw className="w-3.5 h-3.5" />
-              <span>Réinitialiser démo</span>
-            </button>
+          <div className="pt-3 border-t border-slate-100 space-y-2">
+            <span className="text-xs font-semibold text-slate-700 block">Sauvegarde de l'historique familial :</span>
+            <div className="flex gap-2">
+              <button
+                type="button"
+                onClick={handleExportBackup}
+                className="flex-1 py-2 px-3 rounded-xl bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-200 text-xs font-bold flex items-center justify-center gap-1.5 transition cursor-pointer"
+              >
+                <Download className="w-3.5 h-3.5" />
+                <span>Exporter (JSON)</span>
+              </button>
+              <label className="flex-1 py-2 px-3 rounded-xl bg-sky-50 hover:bg-sky-100 text-sky-700 border border-sky-200 text-xs font-bold flex items-center justify-center gap-1.5 transition cursor-pointer">
+                <Upload className="w-3.5 h-3.5" />
+                <span>Restaurer…</span>
+                <input type="file" accept="application/json,.json" className="hidden" onChange={handleImportBackup} />
+              </label>
+            </div>
+            <p className="text-[11px] text-slate-400">Exportez régulièrement : c'est votre filet de sécurité hors cloud.</p>
           </div>
         </div>
       </div>

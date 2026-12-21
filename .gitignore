@@ -6,3 +6,5 @@ coverage/
 *.log
 .env*
 !.env.example
+# Données familiales locales du serveur Express : jamais dans le dépôt
+family-data.json

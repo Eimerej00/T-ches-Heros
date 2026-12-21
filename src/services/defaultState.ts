@@ -52,7 +52,7 @@ export const INITIAL_STATE: FamilyState = {
   settings: {
     familyName: 'La Tribu des Héros',
     familyCode: 'TRIBU-42',
-    guardianPin: '1805',
+    guardianPin: '',
     requirePinForValidation: true,
   },
   members: [
