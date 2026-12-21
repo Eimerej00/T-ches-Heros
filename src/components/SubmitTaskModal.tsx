@@ -13,6 +13,7 @@ import {
 } from 'lucide-react';
 import type { ChoreTask, FamilyMember } from '../types.ts';
 import { api } from '../services/api.ts';
+import { findSameDayDuplicates } from '../services/duplicates.ts';
 import { sounds } from '../services/audio.ts';
 
 interface SubmitTaskModalProps {
@@ -189,6 +190,14 @@ export const SubmitTaskModal: React.FC<SubmitTaskModalProps> = ({
     return { date: customDate, label: `Le ${label}` };
   };
 
+  // Avertissement doublon : même tâche déjà déclarée ce jour-là par un participant
+  const sameDayDuplicates = findSameDayDuplicates(
+    api.getState()?.submissions || [],
+    task.id,
+    selectedMemberIds,
+    getComputedDateAndLabel().date
+  );
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (selectedMemberIds.length === 0) {
@@ -276,6 +285,17 @@ export const SubmitTaskModal: React.FC<SubmitTaskModalProps> = ({
             <div className="p-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-xs flex items-center gap-2">
               <AlertCircle className="w-4 h-4 flex-shrink-0" />
               <span>{errorMsg}</span>
+            </div>
+          )}
+
+          {sameDayDuplicates.length > 0 && (
+            <div className="p-3 rounded-xl bg-amber-50 border border-amber-200 text-amber-800 text-xs flex items-start gap-2">
+              <AlertCircle className="w-4 h-4 flex-shrink-0 mt-0.5" />
+              <span>
+                Déjà déclaré ce jour-là ({sameDayDuplicates.map((d) => d.submittedByName).join(', ')},
+                {' '}{sameDayDuplicates.some((d) => d.status === 'validee') ? 'validé' : 'en attente de validation'}).
+                Vous pouvez quand même envoyer si la mission a vraiment été refaite.
+              </span>
             </div>
           )}
 

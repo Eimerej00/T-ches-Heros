@@ -11,7 +11,8 @@
     "clean": "rm -rf dist server.js",
     "predeploy": "npm run build",
     "deploy": "gh-pages -d dist",
-    "lint": "tsc --noEmit"
+    "lint": "tsc --noEmit",
+    "test": "tsx --test src/services/*.test.ts"
   },
   "dependencies": {
     "@google/genai": "^2.4.0",
