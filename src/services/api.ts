@@ -1,6 +1,7 @@
 import type { FamilyState } from '../types.ts';
 import { INITIAL_STATE, applyLocalAction } from './defaultState.ts';
 import { reconcileWithIncoming } from './reconcile.ts';
+import { planArchive, archiveCutoff } from './archive.ts';
 import { db, doc, onSnapshot, setDoc, getDoc } from './firebase.ts';
 import { authService } from './auth.ts';
 
@@ -343,6 +344,10 @@ class ApiService {
       rewards: Array.isArray(candidate.rewards) ? candidate.rewards : [],
       rewardClaims: Array.isArray(candidate.rewardClaims) ? candidate.rewardClaims : [],
       lastUpdated: Date.now(),
+      archivedSubmissionIds: Array.isArray(candidate.archivedSubmissionIds)
+        ? candidate.archivedSubmissionIds
+        : [],
+      archives: Array.isArray(candidate.archives) ? candidate.archives : [],
     };
     if (this.isAuthorizedSession()) {
       try {
@@ -363,6 +368,112 @@ class ApiService {
     }
     this.saveLocalCache(clean);
     return { success: true };
+  }
+
+  /**
+   * Archive les soumissions de plus de `days` jours dans des documents
+   * mensuels families/archive-YYYY-MM, puis allège le document principal.
+   * Déclenché manuellement depuis les paramètres, une fois tous les
+   * appareils à jour. Les documents d'archive sont écrits et relus
+   * (comptage vérifié) avant toute modification du document principal ;
+   * en cas d'échec, rien n'est retiré de l'historique principal.
+   */
+  public async archiveOldSubmissions(
+    days = 60
+  ): Promise<{ success: boolean; archived?: number; error?: string }> {
+    if (!this.isAuthorizedSession()) {
+      return { success: false, error: 'Session Google requise pour archiver.' };
+    }
+    if (!this.hasCloudState || !this.state) {
+      return { success: false, error: 'Lecture cloud non confirmée : archivage reporté.' };
+    }
+    const plan = planArchive(this.state, archiveCutoff(days));
+    if (plan.archivedSubmissions === 0 && plan.archivedClaims === 0) {
+      return { success: true, archived: 0 };
+    }
+    try {
+      for (const chunk of plan.chunks) {
+        const ref = doc(db, 'families', `archive-${chunk.month}`);
+        const existing = await getDoc(ref);
+        const prev = existing.exists()
+          ? (existing.data() as { submissions?: unknown[]; rewardClaims?: unknown[] })
+          : { submissions: [], rewardClaims: [] };
+        const mergedSubs = new Map<string, unknown>();
+        (prev.submissions || []).forEach((x) => mergedSubs.set((x as { id: string }).id, x));
+        chunk.submissions.forEach((x) => mergedSubs.set(x.id, x));
+        const mergedClaims = new Map<string, unknown>();
+        (prev.rewardClaims || []).forEach((x) => mergedClaims.set((x as { id: string }).id, x));
+        chunk.rewardClaims.forEach((x) => mergedClaims.set(x.id, x));
+        await setDoc(ref, {
+          month: chunk.month,
+          archivedAt: Date.now(),
+          submissions: Array.from(mergedSubs.values()),
+          rewardClaims: Array.from(mergedClaims.values()),
+        });
+        const check = await getDoc(ref);
+        const written = check.exists()
+          ? ((check.data() as { submissions?: unknown[] }).submissions || []).length
+          : 0;
+        if (written !== mergedSubs.size) {
+          return {
+            success: false,
+            error: `Vérification d'archive ${chunk.month} incohérente (${written}/${mergedSubs.size}) : document principal inchangé.`,
+          };
+        }
+      }
+    } catch (e) {
+      return { success: false, error: `Écriture d'archive refusée : ${(e as Error).message}` };
+    }
+    const { state: reconciled } = reconcileWithIncoming(this.state, plan.newState);
+    try {
+      const written = await this.writeCloudState(reconciled);
+      if (!written) {
+        return { success: false, error: 'Écriture du document principal refusée : archives écrites mais rien retiré.' };
+      }
+    } catch (e) {
+      return { success: false, error: `Écriture principale refusée : ${(e as Error).message}` };
+    }
+    this.saveLocalCache(reconciled);
+    return { success: true, archived: plan.archivedSubmissions };
+  }
+
+  /** Export complet : état principal + soumissions des documents d'archive. */
+  public async exportFullState(): Promise<FamilyState | null> {
+    const base = this.exportState();
+    if (!base) return null;
+    if (!this.isAuthorizedSession() || !base.archives || base.archives.length === 0) return base;
+    try {
+      const byId = new Map(base.submissions.map((s) => [s.id, s]));
+      const claimsById = new Map((base.rewardClaims || []).map((c) => [c.id, c]));
+      for (const month of base.archives) {
+        const snap = await getDoc(doc(db, 'families', `archive-${month}`));
+        if (!snap.exists()) continue;
+        const data = snap.data() as {
+          submissions?: FamilyState['submissions'];
+          rewardClaims?: FamilyState['rewardClaims'];
+        };
+        (data.submissions || []).forEach((s) => byId.set(s.id, s));
+        (data.rewardClaims || []).forEach((c) => claimsById.set(c.id, c));
+      }
+      return {
+        ...base,
+        submissions: Array.from(byId.values()),
+        rewardClaims: Array.from(claimsById.values()),
+        // L'export contient tout : les soldes figés feraient double compte
+        // si le fichier était réimporté tel quel.
+        members: base.members.map((m) => ({
+          ...m,
+          baselineEarned: 0,
+          baselineSpent: 0,
+          baselineMissions: 0,
+          baselineClaims: 0,
+        })),
+        archivedSubmissionIds: [],
+        archives: [],
+      };
+    } catch {
+      return base;
+    }
   }
 
   public getActiveMemberId(): string | null {

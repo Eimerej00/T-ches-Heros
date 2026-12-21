@@ -38,6 +38,12 @@ if (!current) {
     }
   });
 
+  const archivedIds = new Set([
+    ...(incoming.archivedSubmissionIds || []),
+    ...(current.archivedSubmissionIds || []),
+  ]);
+  archivedIds.forEach((id) => submissionsMap.delete(id));
+
   const mergedSubmissions = Array.from(submissionsMap.values()).sort((a, b) => {
     const tA = new Date(a.submittedAt || a.completedDate || 0).getTime();
     const tB = new Date(b.submittedAt || b.completedDate || 0).getTime();
@@ -92,8 +98,9 @@ if (!current) {
   // Every member's points and totalEarnedPoints are calculated based on the merged submissions and claims,
   // guaranteeing that ALL family phones display the EXACT same scores for every player!
   const mergedMembers = Array.from(membersMap.values()).map((m) => {
-    let earned = 0;
-    let spendable = 0;
+    // Les points des soumissions archivées vivent dans le solde figé du membre.
+    let earned = m.baselineEarned || 0;
+    let spendable = (m.baselineEarned || 0) - (m.baselineSpent || 0);
 
     mergedSubmissions
       .filter((s) => s.status === 'validee')
@@ -148,6 +155,8 @@ if (!current) {
     rewards: mergedRewards,
     rewardClaims: mergedClaims,
     lastUpdated: Math.max(incoming.lastUpdated || 0, current.lastUpdated || 0, Date.now()),
+    archivedSubmissionIds: Array.from(archivedIds),
+    archives: Array.from(new Set([...(incoming.archives || []), ...(current.archives || [])])).sort(),
   };
 
   return { state: reconciled, needsCloudWriteback: missingInIncoming };

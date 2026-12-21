@@ -131,7 +131,7 @@ export function getMemberBadgeProgress(member: FamilyMember, state: FamilyState)
     (s) => s.status === 'validee' && (s.participantIds && s.participantIds.length > 0 ? s.participantIds.includes(member.id) : s.submittedBy === member.id)
   );
 
-  const totalValidated = memberSubmissions.length;
+  const totalValidated = memberSubmissions.length + (member.baselineMissions || 0);
 
   const storageChores = memberSubmissions.filter(
     (s) => s.taskCategory === 'chambre' || s.taskCategory === 'menage'
@@ -155,9 +155,9 @@ export function getMemberBadgeProgress(member: FamilyMember, state: FamilyState)
 
   const distinctCategories = new Set(memberSubmissions.map((s) => s.taskCategory)).size;
 
-  const memberClaims = (state.rewardClaims || []).filter(
-    (c) => c.claimedBy === member.id
-  ).length;
+  const memberClaims =
+    (state.rewardClaims || []).filter((c) => c.claimedBy === member.id).length +
+    (member.baselineClaims || 0);
 
   const totalEarned = member.totalEarnedPoints || 0;
 

@@ -82,8 +82,8 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ isOpen, onClose, s
     }
   };
 
-  const handleExportBackup = () => {
-    const data = api.exportState();
+  const handleExportBackup = async () => {
+    const data = await api.exportFullState();
     if (!data) return;
     const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
     const url = URL.createObjectURL(blob);
@@ -285,6 +285,19 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ isOpen, onClose, s
               </label>
             </div>
             <p className="text-[11px] text-slate-400">Exportez régulièrement : c'est votre filet de sécurité hors cloud.</p>
+            <button
+              type="button"
+              onClick={async () => {
+                if (!confirm('Archiver les missions de plus de 60 jours ? Elles restent consultables dans l\'export complet, les points ne changent pas, et le document principal reste léger. À faire une fois tous les appareils à jour.')) return;
+                const res = await api.archiveOldSubmissions(60);
+                setMessage(res.success
+                  ? (res.archived ? `${res.archived} missions archivées, points inchangés.` : 'Rien à archiver pour le moment.')
+                  : (res.error || 'Archivage impossible.'));
+              }}
+              className="w-full py-2 px-3 rounded-xl bg-violet-50 hover:bg-violet-100 text-violet-700 border border-violet-200 text-xs font-bold transition cursor-pointer"
+            >
+              Archiver l'historique de plus de 60 jours ({state.submissions.length} missions dans le document principal)
+            </button>
           </div>
         </div>
       </div>

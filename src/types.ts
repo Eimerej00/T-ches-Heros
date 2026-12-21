@@ -11,6 +11,12 @@ export interface FamilyMember {
   level: number;
   title: string;
   createdAt: string;
+  // Soldes figés des soumissions archivées (documents families/archive-YYYY-MM),
+  // ajoutés aux points recalculés depuis l'historique récent.
+  baselineEarned?: number;
+  baselineSpent?: number;
+  baselineMissions?: number;
+  baselineClaims?: number;
 }
 
 export type TaskCategory = 'cuisine' | 'chambre' | 'animaux' | 'menage' | 'ecole' | 'quotidien' | 'jardin' | 'bonus' | 'malus';
@@ -95,4 +101,9 @@ export interface FamilyState {
   rewards: RewardItem[];
   rewardClaims: RewardClaim[];
   lastUpdated: number;
+  // Identifiants des soumissions déplacées dans les documents d'archive :
+  // empêche un appareil en retard de les réinjecter dans le document principal.
+  archivedSubmissionIds?: string[];
+  // Mois archivés présents dans Firestore (documents families/archive-YYYY-MM).
+  archives?: string[];
 }

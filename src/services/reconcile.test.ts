@@ -121,3 +121,49 @@ test('doublon du jour : détecté pour le même participant, ignoré si rejeté 
   s.submissions[0].status = 'rejetee';
   assert.equal(findSameDayDuplicates(s.submissions, taskId, [kid.id], '2026-12-21').length, 0);
 });
+
+import { planArchive } from './archive.ts';
+
+test('archivage : points inchangés, anciennes missions sorties, en attente conservées', () => {
+  const s = stateWithValidated(30); // mission du 2026-12-21
+  const kid = joueur(s);
+  // une vieille mission validée + une vieille en attente
+  const old = JSON.parse(JSON.stringify(s.submissions[0]));
+  old.id = 'sub-old';
+  old.completedDate = '2026-09-01';
+  old.points = 50;
+  old.pointsPerParticipant = 50;
+  const pending = JSON.parse(JSON.stringify(old));
+  pending.id = 'sub-pending-old';
+  pending.status = 'en_attente';
+  s.submissions.push(old, pending);
+
+  const before = reconcileWithIncoming(clone(INITIAL_STATE), s).state;
+  assert.equal(joueur(before).totalEarnedPoints, 80);
+
+  const plan = planArchive(s, '2026-10-22');
+  assert.equal(plan.archivedSubmissions, 1);
+  assert.equal(plan.chunks[0].month, '2026-09');
+  assert.equal(plan.newState.submissions.some((x) => x.id === 'sub-pending-old'), true);
+  assert.equal(plan.newState.submissions.some((x) => x.id === 'sub-old'), false);
+
+  const after = reconcileWithIncoming(clone(INITIAL_STATE), plan.newState).state;
+  assert.equal(joueur(after).totalEarnedPoints, 80);
+  assert.equal(joueur(after).points, 80);
+  assert.equal(joueur(after).baselineMissions, 1);
+  void kid;
+});
+
+test('archivage idempotent et anti-résurrection depuis un appareil en retard', () => {
+  const s = stateWithValidated(30);
+  const old = JSON.parse(JSON.stringify(s.submissions[0]));
+  old.id = 'sub-old';
+  old.completedDate = '2026-09-01';
+  s.submissions.push(old);
+  const plan = planArchive(s, '2026-10-22');
+  const second = planArchive(plan.newState, '2026-10-22');
+  assert.equal(second.archivedSubmissions, 0);
+  // un appareil resté sur l'ancien état ne réinjecte pas la mission archivée
+  const merged = reconcileWithIncoming(s, plan.newState).state;
+  assert.equal(merged.submissions.some((x) => x.id === 'sub-old'), false);
+});

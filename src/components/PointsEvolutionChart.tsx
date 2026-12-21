@@ -86,7 +86,7 @@ export const PointsEvolutionChart: React.FC<PointsEvolutionChartProps> = ({ stat
             const count = s.participantIds && s.participantIds.length > 0 ? s.participantIds.length : 1;
             const pts = s.pointsPerParticipant !== undefined ? s.pointsPerParticipant : (s.isCoop ? Math.ceil((s.points || 0) / count) : (s.points || 0));
             return sum + pts;
-          }, 0);
+          }, (member.baselineEarned || 0) - (member.baselineSpent || 0));
 
         const spentUpToDate = rewardClaims
           .filter((c) => {
