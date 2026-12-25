@@ -17,6 +17,8 @@ export interface FamilyMember {
   baselineSpent?: number;
   baselineMissions?: number;
   baselineClaims?: number;
+  baselineCoop?: number;
+  baselineCategories?: Record<string, number>;
 }
 
 export type TaskCategory = 'cuisine' | 'chambre' | 'animaux' | 'menage' | 'ecole' | 'quotidien' | 'jardin' | 'bonus' | 'malus';
@@ -91,6 +93,8 @@ export interface FamilySettings {
   familyCode: string;
   guardianPin: string;
   requirePinForValidation: boolean;
+  // Objectif familial coopératif mensuel en points validés (0 = désactivé).
+  monthlyGoalPoints?: number;
 }
 
 export interface FamilyState {

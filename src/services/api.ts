@@ -467,6 +467,8 @@ class ApiService {
           baselineSpent: 0,
           baselineMissions: 0,
           baselineClaims: 0,
+          baselineCoop: 0,
+          baselineCategories: {},
         })),
         archivedSubmissionIds: [],
         archives: [],

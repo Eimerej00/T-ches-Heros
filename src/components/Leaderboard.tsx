@@ -6,6 +6,7 @@ import { BadgesGallery } from './BadgesGallery.tsx';
 import { MemberPointsHistory } from './MemberPointsHistory.tsx';
 import { getMemberBadgeProgress } from '../services/badges.ts';
 import { getLevelProgress } from '../services/defaultState.ts';
+import { getFamilyGoalProgress } from '../services/familyGoal.ts';
 
 interface LeaderboardProps {
   state: FamilyState;
@@ -19,6 +20,8 @@ export const Leaderboard: React.FC<LeaderboardProps> = ({ state, activeMember })
     return (b.totalEarnedPoints || 0) - (a.totalEarnedPoints || 0);
   });
 
+  const familyGoal = getFamilyGoalProgress(state);
+
   return (
     <div className="space-y-6">
       {/* Header */}
@@ -31,6 +34,35 @@ export const Leaderboard: React.FC<LeaderboardProps> = ({ state, activeMember })
           Chaque mission accomplie vous fait progresser dans les rangs des Héros !
         </p>
       </div>
+
+      {/* Objectif familial coopératif du mois */}
+      {familyGoal && (
+        <div className="rounded-3xl bg-gradient-to-r from-indigo-600 to-violet-600 text-white p-5 shadow-md">
+          <div className="flex items-center justify-between gap-3 flex-wrap">
+            <div>
+              <div className="font-black text-sm sm:text-base flex items-center gap-2">
+                <span>🎯 Objectif familial — {familyGoal.monthLabel}</span>
+              </div>
+              <p className="text-xs text-indigo-100 mt-0.5">
+                {familyGoal.reached
+                  ? 'Objectif atteint, bravo la tribu ! 🎉'
+                  : `Plus que ${familyGoal.goal - familyGoal.earned} pts à gagner ensemble`}
+                {' '}· {familyGoal.missions} missions validées ce mois-ci
+              </p>
+            </div>
+            <div className="text-right">
+              <div className="font-black text-xl leading-none">{familyGoal.earned} / {familyGoal.goal} pts</div>
+              <div className="text-xs font-bold text-indigo-100">{familyGoal.percent} %</div>
+            </div>
+          </div>
+          <div className="mt-3 h-3 rounded-full bg-white/25 overflow-hidden">
+            <div
+              className="h-full rounded-full bg-amber-300 transition-all duration-500"
+              style={{ width: `${familyGoal.percent}%` }}
+            />
+          </div>
+        </div>
+      )}
 
       {/* Podium for top 3 if at least 2 members */}
       {sortedMembers.length >= 2 && (

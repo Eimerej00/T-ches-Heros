@@ -45,6 +45,8 @@ export function planArchive(state: FamilyState, cutoffDate: string): ArchivePlan
   const members = state.members.map((m) => {
     let baselineEarned = m.baselineEarned || 0;
     let baselineMissions = m.baselineMissions || 0;
+    let baselineCoop = m.baselineCoop || 0;
+    const baselineCategories: Record<string, number> = { ...(m.baselineCategories || {}) };
     oldSubmissions
       .filter((s) => s.status === 'validee')
       .forEach((s) => {
@@ -58,13 +60,15 @@ export function planArchive(state: FamilyState, cutoffDate: string): ArchivePlan
               : s.points || 0;
         baselineEarned += pts;
         baselineMissions += 1;
+        if (s.isCoop || ids.length > 1) baselineCoop += 1;
+        if (s.taskCategory) baselineCategories[s.taskCategory] = (baselineCategories[s.taskCategory] || 0) + 1;
       });
     const baselineSpent =
       (m.baselineSpent || 0) +
       oldClaims.filter((c) => c.claimedBy === m.id).reduce((sum, c) => sum + (c.cost || 0), 0);
     const baselineClaims =
       (m.baselineClaims || 0) + oldClaims.filter((c) => c.claimedBy === m.id).length;
-    return { ...m, baselineEarned, baselineSpent, baselineMissions, baselineClaims };
+    return { ...m, baselineEarned, baselineSpent, baselineMissions, baselineClaims, baselineCoop, baselineCategories };
   });
 
   const chunks = Array.from(chunksMap.values()).sort((a, b) => a.month.localeCompare(b.month));

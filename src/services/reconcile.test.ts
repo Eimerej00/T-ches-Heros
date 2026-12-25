@@ -167,3 +167,40 @@ test('archivage idempotent et anti-résurrection depuis un appareil en retard', 
   const merged = reconcileWithIncoming(s, plan.newState).state;
   assert.equal(merged.submissions.some((x) => x.id === 'sub-old'), false);
 });
+
+import { calculateLevel, getLevelProgress } from './defaultState.ts';
+import { getMemberBadgeProgress } from './badges.ts';
+import { getFamilyGoalProgress } from './familyGoal.ts';
+
+test('niveaux déplafonnés : progression au-delà de 1 000 points', () => {
+  assert.equal(calculateLevel(0).level, 1);
+  assert.equal(calculateLevel(1000).level, 8);
+  assert.equal(calculateLevel(1642).level, 9);
+  assert.equal(calculateLevel(4179).level, 12);
+  const p = getLevelProgress(1642);
+  assert.equal(p.nextLevelAt, 2200);
+  assert.ok(p.progressPercent > 0 && p.progressPercent < 100);
+});
+
+test('badges progressifs et compteurs archivés', () => {
+  const s = stateWithValidated(30);
+  const kid = joueur(s);
+  kid.baselineMissions = 99;
+  kid.totalEarnedPoints = 2600;
+  const badges = getMemberBadgeProgress(kid, s);
+  const byId = (id: string) => badges.find((b) => b.badge.id === id)!;
+  assert.equal(byId('missions_100').unlocked, true); // 99 archivées + 1 récente
+  assert.equal(byId('missions_250').unlocked, false);
+  assert.equal(byId('points_2500').unlocked, true);
+});
+
+test('objectif familial mensuel : somme du mois en cours uniquement', () => {
+  const s = stateWithValidated(30); // 2026-12-21
+  const goal = getFamilyGoalProgress(s, new Date('2026-12-25T12:00:00'));
+  assert.ok(goal);
+  assert.equal(goal.earned, 30);
+  assert.equal(goal.goal, 4500);
+  assert.equal(goal.reached, false);
+  s.settings.monthlyGoalPoints = 0;
+  assert.equal(getFamilyGoalProgress(s, new Date('2026-12-25T12:00:00')), null);
+});

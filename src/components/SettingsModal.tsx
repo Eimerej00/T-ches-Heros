@@ -15,6 +15,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ isOpen, onClose, s
   const [familyName, setFamilyName] = useState(state.settings.familyName);
   const [guardianPin, setGuardianPin] = useState(state.settings.guardianPin);
   const [requirePin, setRequirePin] = useState(state.settings.requirePinForValidation);
+  const [monthlyGoal, setMonthlyGoal] = useState(String(state.settings.monthlyGoalPoints ?? 4500));
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
 
@@ -23,6 +24,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ isOpen, onClose, s
       setFamilyName(state.settings.familyName);
       setGuardianPin(state.settings.guardianPin);
       setRequirePin(state.settings.requirePinForValidation);
+      setMonthlyGoal(String(state.settings.monthlyGoalPoints ?? 4500));
       setMessage(null);
       setIsSubmitting(false);
     }
@@ -40,6 +42,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ isOpen, onClose, s
       familyCode: state.settings.familyCode,
       guardianPin,
       requirePinForValidation: requirePin,
+      monthlyGoalPoints: Number(monthlyGoal) || 0,
     });
 
     setIsSubmitting(false);
@@ -157,6 +160,19 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ isOpen, onClose, s
           </div>
 
 
+
+          <div>
+            <label className="block text-xs font-semibold text-slate-700 mb-1">Objectif familial mensuel (points, 0 = désactivé)</label>
+            <input
+              type="number"
+              min={0}
+              step={100}
+              value={monthlyGoal}
+              onChange={(e) => setMonthlyGoal(e.target.value)}
+              className="w-full text-xs sm:text-sm px-3.5 py-2.5 rounded-xl border border-slate-300 focus:border-indigo-500 outline-hidden"
+            />
+            <p className="text-[11px] text-slate-400 mt-1">Cap coopératif affiché dans le classement, sans pénalité s'il n'est pas atteint.</p>
+          </div>
 
           <div className="p-3.5 rounded-2xl bg-slate-50 border border-slate-200 space-y-3">
             <div className="flex items-center justify-between">

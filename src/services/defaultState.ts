@@ -1,51 +1,52 @@
 import type { FamilyState, FamilyMember, ChoreTask, ChoreSubmission, RewardItem, RewardClaim } from '../types.ts';
 
+// Seuils de niveaux : les 8 premiers sont historiques, la suite déplafonne
+// la progression (totaux familiaux déjà au-delà de 1 000 points).
+export const LEVEL_THRESHOLDS: { min: number; title: string }[] = [
+  { min: 0, title: 'Novice en Mission 🌱' },
+  { min: 70, title: 'Apprenti Débrouillard 🪄' },
+  { min: 180, title: 'Écuyer Motivé ⚔️' },
+  { min: 250, title: 'Chevalier du Foyer 🛡️' },
+  { min: 350, title: 'Héros Domestique ⭐' },
+  { min: 500, title: 'Champion de la Maison 🥇' },
+  { min: 700, title: 'Grand Maître du Logis 🏆' },
+  { min: 1000, title: 'Légende Familiale 👑' },
+  { min: 1500, title: 'Gardien du Foyer 🔥' },
+  { min: 2200, title: 'Paladin du Quotidien ⚜️' },
+  { min: 3000, title: 'Sage de la Tribu 🦉' },
+  { min: 4000, title: 'Titan Domestique 🏔️' },
+  { min: 5500, title: 'Mythe Vivant 🌟' },
+  { min: 7500, title: 'Constellation Familiale ✨' },
+  { min: 10000, title: 'Éternel Héros du Foyer 🌌' },
+  { min: 14000, title: 'Légende des Légendes 💎' },
+];
+
 export function calculateLevel(totalEarned: number): { level: number; title: string } {
-  if (totalEarned >= 1000) return { level: 8, title: 'Légende Familiale 👑' };
-  if (totalEarned >= 700) return { level: 7, title: 'Grand Maître du Logis 🏆' };
-  if (totalEarned >= 500) return { level: 6, title: 'Champion de la Maison 🥇' };
-  if (totalEarned >= 350) return { level: 5, title: 'Héros Domestique ⭐' };
-  if (totalEarned >= 250) return { level: 4, title: 'Chevalier du Foyer 🛡️' };
-  if (totalEarned >= 180) return { level: 3, title: 'Écuyer Motivé ⚔️' };
-  if (totalEarned >= 70) return { level: 2, title: 'Apprenti Débrouillard 🪄' };
-  return { level: 1, title: 'Novice en Mission 🌱' };
+  const t = Math.max(0, totalEarned);
+  let idx = 0;
+  LEVEL_THRESHOLDS.forEach((th, i) => {
+    if (t >= th.min) idx = i;
+  });
+  return { level: idx + 1, title: LEVEL_THRESHOLDS[idx].title };
 }
 
 export function getLevelProgress(totalEarned: number): {
   level: number;
   title: string;
   progressPercent: number;
+  nextLevelAt: number | null;
 } {
   const t = Math.max(0, totalEarned);
-  if (t >= 1000) return { level: 8, title: 'Légende Familiale 👑', progressPercent: 100 };
-  if (t >= 700) {
-    const min = 700, next = 1000;
-    return { level: 7, title: 'Grand Maître du Logis 🏆', progressPercent: Math.round(((t - min) / (next - min)) * 100) };
-  }
-  if (t >= 500) {
-    const min = 500, next = 700;
-    return { level: 6, title: 'Champion de la Maison 🥇', progressPercent: Math.round(((t - min) / (next - min)) * 100) };
-  }
-  if (t >= 350) {
-    const min = 350, next = 500;
-    return { level: 5, title: 'Héros Domestique ⭐', progressPercent: Math.round(((t - min) / (next - min)) * 100) };
-  }
-  if (t >= 250) {
-    const min = 250, next = 350;
-    return { level: 4, title: 'Chevalier du Foyer 🛡️', progressPercent: Math.round(((t - min) / (next - min)) * 100) };
-  }
-  if (t >= 180) {
-    const min = 180, next = 250;
-    return { level: 3, title: 'Écuyer Motivé ⚔️', progressPercent: Math.round(((t - min) / (next - min)) * 100) };
-  }
-  if (t >= 70) {
-    const min = 70, next = 180;
-    return { level: 2, title: 'Apprenti Débrouillard 🪄', progressPercent: Math.round(((t - min) / (next - min)) * 100) };
-  }
-  {
-    const min = 0, next = 70;
-    return { level: 1, title: 'Novice en Mission 🌱', progressPercent: Math.round(((t - min) / (next - min)) * 100) };
-  }
+  const { level, title } = calculateLevel(t);
+  const current = LEVEL_THRESHOLDS[level - 1];
+  const next = LEVEL_THRESHOLDS[level];
+  if (!next) return { level, title, progressPercent: 100, nextLevelAt: null };
+  return {
+    level,
+    title,
+    progressPercent: Math.round(((t - current.min) / (next.min - current.min)) * 100),
+    nextLevelAt: next.min,
+  };
 }
 
 export const INITIAL_STATE: FamilyState = {
@@ -536,7 +537,7 @@ export function applyLocalAction(
         id: `rew-${Date.now()}`,
         title: title.trim(),
         description: description?.trim() || '',
-        cost: Math.max(0, Math.min(1000, Number(cost) || 0)),
+        cost: Math.max(0, Math.min(10000, Number(cost) || 0)),
         icon: icon || '🎁',
         category: category || 'bonus',
         timesClaimed: 0,
@@ -554,7 +555,7 @@ export function applyLocalAction(
 
       if (title !== undefined) reward.title = title.trim();
       if (description !== undefined) reward.description = description.trim();
-      if (cost !== undefined) reward.cost = Math.max(0, Math.min(1000, Number(cost) || 0));
+      if (cost !== undefined) reward.cost = Math.max(0, Math.min(10000, Number(cost) || 0));
       if (icon !== undefined) reward.icon = icon;
       if (category !== undefined) reward.category = category;
       if (timesClaimed !== undefined) reward.timesClaimed = Number(timesClaimed) || 0;
@@ -587,12 +588,16 @@ export function applyLocalAction(
     }
 
     case 'UPDATE_SETTINGS': {
-      const { familyName, familyCode, guardianPin, requirePinForValidation } = payload;
+      const { familyName, familyCode, guardianPin, requirePinForValidation, monthlyGoalPoints } = payload;
       if (familyName) state.settings.familyName = familyName.trim();
       if (familyCode) state.settings.familyCode = familyCode.trim().toUpperCase();
       if (guardianPin !== undefined) state.settings.guardianPin = String(guardianPin).trim();
       if (requirePinForValidation !== undefined) {
         state.settings.requirePinForValidation = Boolean(requirePinForValidation);
+      }
+      if (monthlyGoalPoints !== undefined) {
+        const goal = Number(monthlyGoalPoints);
+        if (Number.isFinite(goal) && goal >= 0) state.settings.monthlyGoalPoints = Math.round(goal);
       }
       state.lastUpdated = Date.now();
       return { success: true, state };

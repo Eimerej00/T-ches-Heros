@@ -193,6 +193,26 @@ export const RewardsShop: React.FC<RewardsShopProps> = ({ state, activeMember })
 
           {isGuardian && (
             <button
+              onClick={async () => {
+                const suggestions = [
+                  { title: 'Choisir le film de la soirée', description: 'Le héros choisit le film familial du soir', cost: 150, icon: '🎬', category: 'bonus' },
+                  { title: 'Joker corvée', description: 'Être dispensé d’une corvée au choix', cost: 300, icon: '🃏', category: 'bonus' },
+                  { title: 'Grande récompense', description: 'Privilège majeur à définir en famille', cost: 2500, icon: '🏆', category: 'bonus' },
+                ].filter((r) => !state.rewards.some((x) => x.title === r.title));
+                if (suggestions.length === 0) { alert('Les récompenses intermédiaires suggérées sont déjà dans la boutique.'); return; }
+                if (!confirm(`Ajouter ${suggestions.length} récompense(s) intermédiaire(s) suggérée(s) (150, 300 et 2 500 pts) ? Vous pourrez les renommer ou les supprimer ensuite.`)) return;
+                for (const r of suggestions) await api.dispatchAction('CREATE_REWARD', r);
+              }}
+              className="flex items-center gap-1.5 px-2.5 py-1.5 bg-violet-50 hover:bg-violet-100 text-violet-700 rounded-xl text-xs font-medium transition"
+              title="Combler le trou entre 100 et 500 points"
+            >
+              <Sparkles className="w-3 h-3" />
+              <span>Récompenses intermédiaires</span>
+            </button>
+          )}
+
+          {isGuardian && (
+            <button
               onClick={handleResetCounters}
               className="flex items-center gap-1.5 px-2.5 py-1.5 bg-slate-100 hover:bg-slate-200 text-slate-600 rounded-xl text-xs font-medium transition"
               title="Remettre tous les compteurs de réclamation à zéro"

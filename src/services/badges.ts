@@ -124,7 +124,96 @@ export const ALL_BADGES: BadgeItem[] = [
     tier: 'or',
     category: 'Coopération',
   },
+  {
+    id: 'missions_25',
+    title: '25 Missions',
+    description: 'Valider 25 missions au total',
+    icon: '🎯',
+    tier: 'argent',
+    category: 'Général',
+  },
+  {
+    id: 'missions_100',
+    title: 'Centurion des Corvées',
+    description: 'Valider 100 missions au total',
+    icon: '🏅',
+    tier: 'or',
+    category: 'Général',
+  },
+  {
+    id: 'missions_250',
+    title: '250 Missions',
+    description: 'Valider 250 missions au total',
+    icon: '💎',
+    tier: 'diamant',
+    category: 'Général',
+  },
+  {
+    id: 'cuisine_50',
+    title: 'Pilier de la Cuisine',
+    description: 'Réaliser 50 missions de cuisine',
+    icon: '🍳',
+    tier: 'or',
+    category: 'Cuisine',
+  },
+  {
+    id: 'cuisine_100',
+    title: 'Chef Étoilé du Foyer',
+    description: 'Réaliser 100 missions de cuisine',
+    icon: '👨‍🍳',
+    tier: 'diamant',
+    category: 'Cuisine',
+  },
+  {
+    id: 'coop_10',
+    title: 'Esprit d’Équipe',
+    description: 'Réaliser 10 missions en coopération',
+    icon: '🤜',
+    tier: 'argent',
+    category: 'Coopération',
+  },
+  {
+    id: 'coop_50',
+    title: 'Duo de Légende',
+    description: 'Réaliser 50 missions en coopération',
+    icon: '👑',
+    tier: 'diamant',
+    category: 'Coopération',
+  },
+  {
+    id: 'points_1000',
+    title: 'Cap des 1 000',
+    description: 'Cumuler 1 000 points au total',
+    icon: '🚀',
+    tier: 'or',
+    category: 'Score',
+  },
+  {
+    id: 'points_2500',
+    title: 'Cap des 2 500',
+    description: 'Cumuler 2 500 points au total',
+    icon: '🌠',
+    tier: 'diamant',
+    category: 'Score',
+  },
+  {
+    id: 'points_5000',
+    title: 'Cap des 5 000',
+    description: 'Cumuler 5 000 points au total',
+    icon: '🌌',
+    tier: 'diamant',
+    category: 'Score',
+  },
+  {
+    id: 'troc_5',
+    title: 'Habitué de la Boutique',
+    description: 'Débloquer 5 récompenses',
+    icon: '🛍️',
+    tier: 'argent',
+    category: 'Récompense',
+  },
 ];
+
 
 export function getMemberBadgeProgress(member: FamilyMember, state: FamilyState): MemberBadgeProgress[] {
   const memberSubmissions = state.submissions.filter(
@@ -133,25 +222,24 @@ export function getMemberBadgeProgress(member: FamilyMember, state: FamilyState)
 
   const totalValidated = memberSubmissions.length + (member.baselineMissions || 0);
 
-  const storageChores = memberSubmissions.filter(
-    (s) => s.taskCategory === 'chambre' || s.taskCategory === 'menage'
-  ).length;
+  const baseCat = member.baselineCategories || {};
+  const storageChores =
+    memberSubmissions.filter((s) => s.taskCategory === 'chambre' || s.taskCategory === 'menage').length +
+    (baseCat['chambre'] || 0) +
+    (baseCat['menage'] || 0);
 
-  const kitchenChores = memberSubmissions.filter(
-    (s) => s.taskCategory === 'cuisine'
-  ).length;
+  const kitchenChores =
+    memberSubmissions.filter((s) => s.taskCategory === 'cuisine').length + (baseCat['cuisine'] || 0);
 
-  const petChores = memberSubmissions.filter(
-    (s) => s.taskCategory === 'animaux'
-  ).length;
+  const petChores =
+    memberSubmissions.filter((s) => s.taskCategory === 'animaux').length + (baseCat['animaux'] || 0);
 
-  const schoolChores = memberSubmissions.filter(
-    (s) => s.taskCategory === 'ecole'
-  ).length;
+  const schoolChores =
+    memberSubmissions.filter((s) => s.taskCategory === 'ecole').length + (baseCat['ecole'] || 0);
 
-  const coopChores = memberSubmissions.filter(
-    (s) => s.isCoop || (s.participantIds && s.participantIds.length > 1)
-  ).length;
+  const coopChores =
+    memberSubmissions.filter((s) => s.isCoop || (s.participantIds && s.participantIds.length > 1)).length +
+    (member.baselineCoop || 0);
 
   const distinctCategories = new Set(memberSubmissions.map((s) => s.taskCategory)).size;
 
@@ -217,6 +305,50 @@ export function getMemberBadgeProgress(member: FamilyMember, state: FamilyState)
       case 'champion_cooperation':
         progress = coopChores;
         max = 1;
+        break;
+      case 'missions_25':
+        progress = totalValidated;
+        max = 25;
+        break;
+      case 'missions_100':
+        progress = totalValidated;
+        max = 100;
+        break;
+      case 'missions_250':
+        progress = totalValidated;
+        max = 250;
+        break;
+      case 'cuisine_50':
+        progress = kitchenChores;
+        max = 50;
+        break;
+      case 'cuisine_100':
+        progress = kitchenChores;
+        max = 100;
+        break;
+      case 'coop_10':
+        progress = coopChores;
+        max = 10;
+        break;
+      case 'coop_50':
+        progress = coopChores;
+        max = 50;
+        break;
+      case 'points_1000':
+        progress = totalEarned;
+        max = 1000;
+        break;
+      case 'points_2500':
+        progress = totalEarned;
+        max = 2500;
+        break;
+      case 'points_5000':
+        progress = totalEarned;
+        max = 5000;
+        break;
+      case 'troc_5':
+        progress = memberClaims;
+        max = 5;
         break;
     }
 
