@@ -1,6 +1,7 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   CheckSquare,
+  CalendarCheck,
   ShieldCheck,
   Gift,
   Trophy,
@@ -17,6 +18,8 @@ import { authService, type AuthState } from './services/auth.ts';
 import { AuthScreen } from './components/AuthScreen.tsx';
 import { Header } from './components/Header.tsx';
 import { TaskList } from './components/TaskList.tsx';
+import { TodayScreen } from './components/TodayScreen.tsx';
+import { notifyLocal, setAppBadgeCount } from './services/notifications.ts';
 import { ValidationScreen } from './components/ValidationScreen.tsx';
 import { RewardsShop } from './components/RewardsShop.tsx';
 import { Leaderboard } from './components/Leaderboard.tsx';
@@ -27,12 +30,12 @@ import { SettingsModal } from './components/SettingsModal.tsx';
 import { PinModal } from './components/PinModal.tsx';
 import { sounds } from './services/audio.ts';
 
-type NavigationTab = 'corvees' | 'validation' | 'recompenses' | 'classement';
+type NavigationTab = 'aujourdhui' | 'corvees' | 'validation' | 'recompenses' | 'classement';
 
 export default function App() {
   const [authState, setAuthState] = useState<AuthState>(authService.getState());
   const [state, setState] = useState<FamilyState | null>(api.getState());
-  const [activeTab, setActiveTab] = useState<NavigationTab>('corvees');
+  const [activeTab, setActiveTab] = useState<NavigationTab>('aujourdhui');
   const [activeMemberId, setActiveMemberId] = useState<string | null>(null);
 
   // Modals state
@@ -75,6 +78,34 @@ export default function App() {
 
     return () => unsubscribe();
   }, []);
+
+  // Badge d'icône (missions en attente) et notifications locales
+  const prevSubmissionsRef = useRef<Map<string, string> | null>(null);
+  useEffect(() => {
+    if (!state) return;
+    const pending = state.submissions.filter((x) => x.status === 'en_attente');
+    setAppBadgeCount(pending.length);
+    const prev = prevSubmissionsRef.current;
+    if (prev) {
+      const me = state.members.find((m) => m.id === activeMemberId);
+      pending
+        .filter((x) => !prev.has(x.id))
+        .forEach((x) => {
+          if (me?.role === 'tuteur') {
+            notifyLocal('Mission à valider', `${x.submittedByName} a déclaré « ${x.taskTitle} » (+${x.points} pts)`);
+          }
+        });
+      state.submissions
+        .filter((x) => x.status === 'validee' && prev.get(x.id) === 'en_attente')
+        .forEach((x) => {
+          const ids = x.participantIds?.length ? x.participantIds : [x.submittedBy];
+          if (me && ids.includes(me.id)) {
+            notifyLocal('Mission validée 🎉', `« ${x.taskTitle} » t'a rapporté ${x.pointsPerParticipant ?? x.points} pts`);
+          }
+        });
+    }
+    prevSubmissionsRef.current = new Map(state.submissions.map((x) => [x.id, x.status]));
+  }, [state, activeMemberId]);
 
   const handleSelectActiveMember = (id: string) => {
     setActiveMemberId(id);
@@ -222,6 +253,21 @@ export default function App() {
           <button
             onClick={() => {
               sounds.playPop();
+              setActiveTab('aujourdhui');
+            }}
+            className={`px-4 py-2 rounded-xl text-xs font-black transition flex items-center gap-2 ${
+              activeTab === 'aujourdhui'
+                ? 'bg-white text-indigo-900 shadow-md'
+                : 'text-white/80 hover:bg-white/10 hover:text-white'
+            }`}
+          >
+            <CalendarCheck className="w-4 h-4" />
+            <span>Aujourd'hui</span>
+          </button>
+
+          <button
+            onClick={() => {
+              sounds.playPop();
               setActiveTab('corvees');
             }}
             className={`px-4 py-2 rounded-xl text-xs font-black transition flex items-center gap-2 ${
@@ -288,6 +334,14 @@ export default function App() {
 
       {/* Main Content Area */}
       <main className="max-w-5xl mx-auto w-full px-4 sm:px-6 py-6 flex-1">
+        {activeTab === 'aujourdhui' && (
+          <TodayScreen
+            state={state}
+            activeMember={activeMember}
+            onOpenSubmitTask={handleOpenSubmitTask}
+          />
+        )}
+
         {activeTab === 'corvees' && (
           <TaskList
             state={state}
@@ -316,6 +370,19 @@ export default function App() {
 
       {/* Mobile Bottom Navigation Bar (App-like feel on smartphones) */}
       <nav className="sm:hidden fixed bottom-0 left-0 right-0 z-40 bg-white/95 backdrop-blur-lg border-t border-slate-200 px-2 py-1.5 flex items-center justify-around shadow-lg">
+        <button
+          onClick={() => {
+            sounds.playPop();
+            setActiveTab('aujourdhui');
+          }}
+          className={`flex flex-col items-center py-1 px-2 rounded-xl text-[10px] font-bold transition ${
+            activeTab === 'aujourdhui' ? 'text-indigo-600' : 'text-slate-400 hover:text-slate-600'
+          }`}
+        >
+          <CalendarCheck className="w-5 h-5 mb-0.5" />
+          <span>Aujourd'hui</span>
+        </button>
+
         <button
           onClick={() => {
             sounds.playPop();

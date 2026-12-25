@@ -4,6 +4,7 @@ import type { FamilyState } from '../types.ts';
 import { api } from '../services/api.ts';
 import { sounds } from '../services/audio.ts';
 import { authService } from '../services/auth.ts';
+import { notificationPermission, requestNotificationPermission } from '../services/notifications.ts';
 
 interface SettingsModalProps {
   isOpen: boolean;
@@ -301,6 +302,22 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ isOpen, onClose, s
               </label>
             </div>
             <p className="text-[11px] text-slate-400">Exportez régulièrement : c'est votre filet de sécurité hors cloud.</p>
+            <button
+              type="button"
+              onClick={async () => {
+                const perm = await requestNotificationPermission();
+                setMessage(
+                  perm === 'granted'
+                    ? 'Notifications activées sur cet appareil : missions à valider et validations vous seront signalées quand l\'app est ouverte ou en arrière-plan, avec un badge sur l\'icône.'
+                    : perm === 'unsupported'
+                      ? 'Notifications non prises en charge par ce navigateur.'
+                      : 'Notifications refusées : autorisez-les dans les réglages du navigateur pour cet appareil.'
+                );
+              }}
+              className="w-full py-2 px-3 rounded-xl bg-indigo-50 hover:bg-indigo-100 text-indigo-700 border border-indigo-200 text-xs font-bold transition cursor-pointer"
+            >
+              Activer les notifications sur cet appareil{notificationPermission() === 'granted' ? ' (déjà activées)' : ''}
+            </button>
             <button
               type="button"
               onClick={async () => {

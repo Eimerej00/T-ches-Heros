@@ -82,6 +82,24 @@ export const ValidationScreen: React.FC<ValidationScreenProps> = ({
     }
   };
 
+  const handleValidateAll = async () => {
+    if (!activeMember || activeMember.role !== 'tuteur') return;
+    if (!confirm(`Valider les ${pendingSubmissions.length} missions en attente ?`)) return;
+    setActionLoadingId('all');
+    try {
+      for (const sub of pendingSubmissions) {
+        await api.dispatchAction('VALIDATE_SUBMISSION', {
+          submissionId: sub.id,
+          guardianId: activeMember.id,
+        });
+      }
+      sounds.playSuccess();
+      triggerConfetti();
+    } finally {
+      setActionLoadingId(null);
+    }
+  };
+
   const handleOpenReject = (subId: string) => {
     setRejectingSubId(subId);
     setRejectReason('À refaire avec plus d’attention');
@@ -214,6 +232,17 @@ export const ValidationScreen: React.FC<ValidationScreenProps> = ({
             >
               <Lock className="w-3 h-3 text-slate-400" />
               <span>Bonus Malus</span>
+            </button>
+          )}
+
+          {isCurrentTuteur && pendingSubmissions.length > 1 && (
+            <button
+              onClick={handleValidateAll}
+              disabled={actionLoadingId === 'all'}
+              className="px-3.5 py-1.5 rounded-xl text-xs font-black transition flex items-center gap-1.5 bg-emerald-600 hover:bg-emerald-700 text-white shadow-xs active:scale-95 cursor-pointer disabled:opacity-60"
+            >
+              <CheckCircle2 className="w-3.5 h-3.5" />
+              <span>Tout valider ({pendingSubmissions.length})</span>
             </button>
           )}
 

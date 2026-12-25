@@ -204,3 +204,38 @@ test('objectif familial mensuel : somme du mois en cours uniquement', () => {
   s.settings.monthlyGoalPoints = 0;
   assert.equal(getFamilyGoalProgress(s, new Date('2026-12-25T12:00:00')), null);
 });
+
+import { getTodayPlan, weekStart } from './today.ts';
+
+test("plan du jour : quotidiennes, hebdo de la semaine et rotation", () => {
+  const s = clone(INITIAL_STATE);
+  const kids = s.members.filter((m) => m.role === 'joueur');
+  const daily = s.tasks.find((t) => t.frequency === 'quotidien') || s.tasks[0];
+  daily.frequency = 'quotidien';
+  const weekly = s.tasks.find((t) => t.id !== daily.id)!;
+  weekly.frequency = 'hebdo';
+  const now = new Date('2026-12-25T12:00:00'); // vendredi
+  assert.equal(weekStart(now), '2026-12-21');
+  // le premier enfant a fait la quotidienne hier, personne aujourd'hui
+  s.submissions.push({
+    id: 'sub-hier', taskId: daily.id, taskTitle: daily.title, taskIcon: daily.icon,
+    taskCategory: daily.category, submittedBy: kids[0].id, submittedByName: kids[0].name,
+    participantIds: [kids[0].id], participantNames: [kids[0].name],
+    points: daily.points, status: 'validee',
+    submittedAt: '2026-12-24T10:00:00', completedDate: '2026-12-24',
+  } as never);
+  // l'hebdo déjà faite cette semaine
+  s.submissions.push({
+    id: 'sub-hebdo', taskId: weekly.id, taskTitle: weekly.title, taskIcon: weekly.icon,
+    taskCategory: weekly.category, submittedBy: kids[1].id, submittedByName: kids[1].name,
+    participantIds: [kids[1].id], participantNames: [kids[1].name],
+    points: weekly.points, status: 'validee',
+    submittedAt: '2026-12-22T10:00:00', completedDate: '2026-12-22',
+  } as never);
+  const plan = getTodayPlan(s, now);
+  const dailyItem = plan.daily.find((i) => i.task.id === daily.id)!;
+  assert.equal(dailyItem.status, 'todo');
+  assert.equal(dailyItem.suggestedMemberId, kids[1].id); // rotation vers l'autre
+  const weeklyItem = plan.weekly.find((i) => i.task.id === weekly.id)!;
+  assert.equal(weeklyItem.status, 'done');
+});
