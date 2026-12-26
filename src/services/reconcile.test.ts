@@ -239,3 +239,27 @@ test("plan du jour : quotidiennes, hebdo de la semaine et rotation", () => {
   const weeklyItem = plan.weekly.find((i) => i.task.id === weekly.id)!;
   assert.equal(weeklyItem.status, 'done');
 });
+
+import { sortTodayItems } from './today.ts';
+
+test('tri du jour : plus effectuées d’abord, puis points, puis A–Z', () => {
+  const s = clone(INITIAL_STATE);
+  const kids = s.members.filter((m) => m.role === 'joueur');
+  const [t1, t2] = s.tasks;
+  t1.frequency = 'quotidien'; t1.title = 'Zèbre'; t1.points = 10;
+  t2.frequency = 'quotidien'; t2.title = 'Alpha'; t2.points = 90;
+  s.tasks.forEach((t) => { if (t.id !== t1.id && t.id !== t2.id) t.frequency = 'libre'; });
+  for (let i = 0; i < 3; i++) {
+    s.submissions.push({
+      id: `sub-freq-${i}`, taskId: t1.id, taskTitle: t1.title, taskIcon: t1.icon,
+      taskCategory: t1.category, submittedBy: kids[0].id, submittedByName: kids[0].name,
+      participantIds: [kids[0].id], participantNames: [kids[0].name],
+      points: 10, status: 'validee', submittedAt: '2026-12-20T10:00:00', completedDate: '2026-12-20',
+    } as never);
+  }
+  const plan = getTodayPlan(s, new Date('2026-12-25T12:00:00'));
+  assert.equal(plan.daily[0].task.id, t1.id); // plus effectuée d'abord par défaut
+  assert.equal(plan.daily[0].usageCount, 3);
+  assert.equal(sortTodayItems(plan.daily, 'points')[0].task.id, t2.id);
+  assert.equal(sortTodayItems(plan.daily, 'alpha')[0].task.id, t2.id);
+});

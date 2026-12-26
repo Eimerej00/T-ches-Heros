@@ -7,6 +7,32 @@ export interface TodayItem {
   /** Membre suggéré par la rotation (celui qui l'a fait le moins récemment). */
   suggestedMemberId: string | null;
   lastDoneDate: string | null;
+  /** Nombre de fois où la mission a été effectuée (validées + en attente). */
+  usageCount: number;
+  lastUsageTimestamp: number;
+}
+
+export type TodaySortMode = 'frequency' | 'points' | 'alpha';
+
+/**
+ * Classe les missions du jour comme dans l'onglet Missions :
+ * 'frequency' = les plus effectuées d'abord (puis les plus récentes),
+ * 'points' = plus gros points d'abord, 'alpha' = ordre alphabétique.
+ */
+export function sortTodayItems(items: TodayItem[], mode: TodaySortMode): TodayItem[] {
+  return [...items].sort((a, b) => {
+    if (mode === 'points') {
+      if (b.task.points !== a.task.points) return b.task.points - a.task.points;
+      if (b.usageCount !== a.usageCount) return b.usageCount - a.usageCount;
+      return a.task.title.localeCompare(b.task.title, 'fr', { sensitivity: 'base' });
+    }
+    if (mode === 'alpha') {
+      return a.task.title.localeCompare(b.task.title, 'fr', { sensitivity: 'base' });
+    }
+    if (b.usageCount !== a.usageCount) return b.usageCount - a.usageCount;
+    if (b.lastUsageTimestamp !== a.lastUsageTimestamp) return b.lastUsageTimestamp - a.lastUsageTimestamp;
+    return a.task.title.localeCompare(b.task.title, 'fr', { sensitivity: 'base' });
+  });
 }
 
 export interface TodayPlan {
@@ -77,18 +103,28 @@ export function getTodayPlan(state: FamilyState, now = new Date()): TodayPlan {
         return (weekCount.get(a.id) || 0) - (weekCount.get(b.id) || 0);
       })[0].id;
     }
-    return { task, status, doneByNames, suggestedMemberId, lastDoneDate };
+    const usage = state.submissions.filter(
+      (x) => x.taskId === task.id && (x.status === 'validee' || x.status === 'en_attente')
+    );
+    const lastUsageTimestamp = usage.reduce(
+      (max, x) => Math.max(max, new Date(x.submittedAt || x.completedDate || 0).getTime() || 0),
+      0
+    );
+    return {
+      task,
+      status,
+      doneByNames,
+      suggestedMemberId,
+      lastDoneDate,
+      usageCount: usage.length,
+      lastUsageTimestamp,
+    };
   };
 
   const usable = state.tasks.filter((t) => t.category !== 'bonus' && t.category !== 'malus');
   const daily = usable.filter((t) => t.frequency === 'quotidien').map((t) => build(t, today));
   const weekly = usable.filter((t) => t.frequency === 'hebdo').map((t) => build(t, monday));
-  const sortItems = (items: TodayItem[]) =>
-    items.sort((a, b) => {
-      const order = { todo: 0, pending: 1, done: 2 } as const;
-      if (order[a.status] !== order[b.status]) return order[a.status] - order[b.status];
-      return b.task.points - a.task.points;
-    });
+  const sortItems = (items: TodayItem[]) => sortTodayItems(items, 'frequency');
 
   return {
     daily: sortItems(daily),

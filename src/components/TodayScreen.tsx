@@ -1,7 +1,8 @@
-import React from 'react';
-import { CalendarCheck, Check, Clock, Sparkles } from 'lucide-react';
+import React, { useState } from 'react';
+import { ArrowUpDown, CalendarCheck, Check, Clock, Sparkles } from 'lucide-react';
 import type { ChoreTask, FamilyMember, FamilyState } from '../types.ts';
-import { getTodayPlan, type TodayItem } from '../services/today.ts';
+import { getTodayPlan, sortTodayItems, type TodayItem, type TodaySortMode } from '../services/today.ts';
+import { sounds } from '../services/audio.ts';
 import { getFamilyGoalProgress } from '../services/familyGoal.ts';
 
 interface TodayScreenProps {
@@ -10,8 +11,32 @@ interface TodayScreenProps {
   onOpenSubmitTask: (task: ChoreTask, initialMemberId?: string, forceCoop?: boolean) => void;
 }
 
+const SORT_STORAGE_KEY = 'taches-heros-today-sort';
+
 export const TodayScreen: React.FC<TodayScreenProps> = ({ state, onOpenSubmitTask }) => {
-  const plan = getTodayPlan(state);
+  const [sortMode, setSortMode] = useState<TodaySortMode>(() => {
+    try {
+      const saved = localStorage.getItem(SORT_STORAGE_KEY);
+      return saved === 'points' || saved === 'alpha' ? saved : 'frequency';
+    } catch {
+      return 'frequency';
+    }
+  });
+  const changeSort = (mode: TodaySortMode) => {
+    sounds.playPop();
+    setSortMode(mode);
+    try {
+      localStorage.setItem(SORT_STORAGE_KEY, mode);
+    } catch {
+      // Préférence non mémorisée sur cet appareil.
+    }
+  };
+  const rawPlan = getTodayPlan(state);
+  const plan = {
+    ...rawPlan,
+    daily: sortTodayItems(rawPlan.daily, sortMode),
+    weekly: sortTodayItems(rawPlan.weekly, sortMode),
+  };
   const familyGoal = getFamilyGoalProgress(state);
   const memberById = new Map(state.members.map((m) => [m.id, m]));
   const todayLabel = new Date().toLocaleDateString('fr-FR', {
@@ -42,6 +67,7 @@ export const TodayScreen: React.FC<TodayScreenProps> = ({ state, onOpenSubmitTas
           </div>
           <div className="text-[11px] text-slate-500 flex items-center gap-1.5 flex-wrap mt-0.5">
             <span className="font-bold text-amber-600">+{item.task.points} pts</span>
+            {item.usageCount > 0 && <span>· faite {item.usageCount} fois</span>}
             {item.status === 'done' && (
               <span className="text-emerald-700 font-semibold flex items-center gap-0.5">
                 <Check className="w-3 h-3" /> Fait par {item.doneByNames.join(', ')}
@@ -95,6 +121,35 @@ export const TodayScreen: React.FC<TodayScreenProps> = ({ state, onOpenSubmitTas
             />
           </div>
         )}
+      </div>
+
+      <div
+        className="inline-flex items-center gap-1 p-1 bg-slate-100 rounded-xl border border-slate-200/80 self-start"
+        role="group"
+        aria-label="Trier les missions du jour"
+      >
+        <span className="pl-2 pr-1 text-[11px] font-semibold text-slate-500 flex items-center gap-1 whitespace-nowrap shrink-0">
+          <ArrowUpDown className="w-3 h-3" />
+          <span className="hidden md:inline">Tri :</span>
+        </span>
+        {[
+          { id: 'frequency' as const, label: 'Plus fréquentes' },
+          { id: 'points' as const, label: 'Points' },
+          { id: 'alpha' as const, label: 'A–Z' },
+        ].map((opt) => (
+          <button
+            key={opt.id}
+            type="button"
+            onClick={() => changeSort(opt.id)}
+            className={`px-2.5 py-1.5 min-h-[34px] rounded-lg text-xs font-bold transition whitespace-nowrap shrink-0 cursor-pointer ${
+              sortMode === opt.id
+                ? 'bg-white text-indigo-700 shadow-2xs'
+                : 'text-slate-600 hover:text-slate-900'
+            }`}
+          >
+            {opt.label}
+          </button>
+        ))}
       </div>
 
       <section className="space-y-2.5">
